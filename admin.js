@@ -10,7 +10,7 @@
   const dtt = (d) => { const x = new Date(d); return isNaN(x) ? '' : x.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); };
   const slugify = (s) => String(s).toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const heute = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
-  const STATUS = ['neu', 'angenommen', 'abgelehnt'];
+  const STATUS = ['neu', 'angenommen', 'abgelehnt', 'erledigt'];
   const statusPille = (s) => `<span class="pill ${STATUS.indexOf(s) >= 0 ? s : 'wartet'}">${esc(String(s || '').slice(0, 20))}</span>`;
   const el = (id) => document.getElementById(id);
 
@@ -156,6 +156,7 @@
       if (res.ok) location.reload();
       else el('lerr').textContent = 'Anmeldung fehlgeschlagen. Bitte E-Mail und Passwort prüfen.';
     });
+    el('mail').addEventListener('input', () => { el('forgot').disabled = false; });
     el('forgot').addEventListener('click', async () => {
       const mail = el('mail').value.trim();
       if (!mail) { el('lerr').textContent = 'Bitte zuerst die E-Mail eintragen.'; return; }
@@ -164,7 +165,7 @@
       el('lerr').textContent = 'E-Mail wird verschickt...';
       const res = await DB.resetPassword(mail);
       el('lerr').textContent = res.ok ? 'Falls es diesen Zugang gibt, ist eine E-Mail zum Zurücksetzen unterwegs. Bitte auch im Spam-Ordner nachsehen.'
-        : res.zuOft ? 'Es wurde gerade schon eine E-Mail angefordert. Bitte im Postfach und im Spam-Ordner nachsehen und erst nach einer Minute erneut versuchen.'
+        : res.zuOft ? 'Gerade schon angefordert, im Moment ist keine weitere E-Mail möglich. Bitte im Postfach und im Spam-Ordner nachsehen und es später noch einmal versuchen.'
         : 'Die E-Mail konnte nicht verschickt werden. Bitte wende dich an einen Admin.';
       // Supabase erlaubt nur eine Mail pro Minute
       if (res.ok || res.zuOft) setTimeout(() => { knopf.disabled = false; }, 60000); else knopf.disabled = false;
@@ -319,18 +320,33 @@
 
   const table = (heads, rows) => `<table><thead><tr>${heads.map((h) => `<th${h === '' ? ' style="text-align:right"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>`;
 
+  const istAntrag = (s) => s.type === 'Mitgliedsantrag';
+  /* Knöpfe passend zu Art und Stand der Anfrage. Annehmen und Ablehnen gibt es nur bei Mitgliedsanträgen. */
+  const statusKnoepfe = (s, klein) => {
+    const k = (st, text, art) => `<button class="btn ${klein ? 'sm ' : ''}${art}" type="button" data-st="${st}" data-id="${esc(s.id)}">${text}</button>`;
+    if (!canEdit()) return '';
+    if (s.status !== 'neu') return k('neu', 'Wieder öffnen', 'ghost');
+    return istAntrag(s) ? k('angenommen', 'Annehmen', 'ok') + ' ' + k('abgelehnt', 'Ablehnen', 'danger') : k('erledigt', 'Erledigt', 'ok');
+  };
+  const wireStatus = (root) => root.querySelectorAll('[data-st]').forEach((b) => b.addEventListener('click', () => {
+    root.querySelectorAll('[data-st]').forEach((x) => { x.disabled = true; });
+    setStatus(b.dataset.id, b.dataset.st).then((ok) => { if (!ok) root.querySelectorAll('[data-st]').forEach((x) => { x.disabled = false; }); });
+  }));
+
   function anfragen() {
-    const rows = subs.map((s) => `<tr>
+    // Offene zuerst, innerhalb der Gruppen die neuesten oben
+    const liste = subs.filter((s) => s.status === 'neu').concat(subs.filter((s) => s.status !== 'neu'));
+    const offen = subs.filter((s) => s.status === 'neu').length;
+    const rows = liste.map((s) => `<tr${s.status === 'neu' ? '' : ' class="fertig"'}>
       <td>${dtt(s.createdAt)}</td>
       <td><span class="t-title">${s.type === 'Mitgliedsantrag' ? '★ ' : ''}${esc(s.type)}</span><span class="t-sub">${esc(s.dept || '')}${s.team ? ' · ' + esc(s.team) : ''}</span></td>
       <td><span class="t-title">${esc(s.name)}</span><span class="t-sub">${esc(s.email)}${s.phone ? ' · ' + esc(s.phone) : ''}</span></td>
       <td>${statusPille(s.status)}</td>
       <td class="actions">
         <button class="btn sm ghost" data-sub="${esc(s.id)}">Ansehen</button>
-        ${canEdit() ? `<button class="btn sm ok" data-acc="${esc(s.id)}">Annehmen</button>
-        <button class="btn sm danger" data-rej="${esc(s.id)}">Ablehnen</button>` : ''}
+        ${statusKnoepfe(s, true)}
       </td></tr>`).join('');
-    return `<div class="head"><div><h1>Anfragen & Anmeldungen</h1><p>${subs.length} Einträge · über das Kontaktformular der Website eingegangen</p></div>
+    return `<div class="head"><div><h1>Anfragen & Anmeldungen</h1><p>${offen} offen · ${subs.length - offen} bearbeitet</p></div>
       ${canEdit() ? '<button class="btn ghost" id="clearDone">Bearbeitete löschen</button>' : ''}</div>
       <div class="card">${subs.length ? table(['Eingang', 'Anliegen', 'Person', 'Status', ''], rows) : '<div class="empty">Noch keine Anfragen eingegangen.</div>'}</div>`;
   }
@@ -1018,13 +1034,10 @@
       ${antragsZeilen ? `<h4 class="group-title" style="margin:20px 0 10px">Antragsdaten</h4><div class="detail">${antragsZeilen}</div>` : ''}
       ${s.member_id ? '<p class="t-sub" style="margin-top:12px">Bereits in die Mitgliederverwaltung übernommen.</p>' : ''}`,
       `<button class="btn ghost" type="button" id="mMail">E-Mail schreiben</button>
-       ${canEdit() ? `<button class="btn danger" type="button" id="mRej">Ablehnen</button>
-       <button class="btn ok" type="button" id="mAcc">Annehmen</button>
-       ${s.type === 'Mitgliedsantrag' && !s.member_id && DB.features.intern ? '<button class="btn" type="button" id="mTake">Als Mitglied übernehmen</button>' : ''}` : ''}`);
-    el('mMail').addEventListener('click', () => {
-      if (!/^[^\s@<>"?&]+@[^\s@<>"?&]+$/.test(String(s.email || ''))) { toast('Die E-Mail-Adresse ist ungültig'); return; }
-      location.href = `mailto:${encodeURIComponent(s.email).replace('%40', '@')}?subject=${encodeURIComponent('Deine Anfrage an die ÖSG Viktoria 08')}`;
-    });
+       ${statusKnoepfe(s)}
+       ${canEdit() && istAntrag(s) && s.status !== 'abgelehnt' && !s.member_id && DB.features.intern ? '<button class="btn" type="button" id="mTake">Als Mitglied übernehmen</button>' : ''}`);
+    wireStatus(el('modal'));
+    el('mMail').addEventListener('click', () => antwort(s, s.status));
     if (el('mTake')) el('mTake').addEventListener('click', async () => {
       const p = pay || {};
       const dep = C.depts.find((x) => x.name === s.dept || x.slug === s.dept);
@@ -1053,18 +1066,65 @@
       internRows.members = (await DB.rows('members', 'last_name')) || internRows.members;
       subs = (await DB.listSubmissions()) || subs;
       closeModal(); render();
+      if (st.ok) antwort(s, 'angenommen');
       toast(st.ok ? 'Als Mitglied angelegt' : 'Mitglied ist angelegt, die Anfrage ließ sich aber nicht aktualisieren: ' + st.error);
     });
-    if (el('mAcc')) el('mAcc').addEventListener('click', () => setStatus(id, 'angenommen'));
-    if (el('mRej')) el('mRej').addEventListener('click', () => setStatus(id, 'abgelehnt'));
   }
 
+  /* Der Status ist nur intern. Danach öffnet sich ein Antwortentwurf, verschickt wird er von Hand. */
+  const STATUS_TEXT = { neu: 'Anfrage wieder geöffnet', angenommen: 'Antrag angenommen', abgelehnt: 'Antrag abgelehnt', erledigt: 'Als erledigt markiert' };
   async function setStatus(id, st) {
+    const s = subs.find((x) => x.id === id);
     const res = await DB.setStatus(id, st);
-    if (!res.ok) { toast('Nicht gespeichert: ' + res.error); return; }
+    if (!res.ok) { toast('Nicht gespeichert: ' + res.error); return false; }
     subs = (await DB.listSubmissions()) || subs;
     closeModal(); render();
-    toast(st === 'angenommen' ? 'Anfrage angenommen' : 'Anfrage abgelehnt');
+    if (st !== 'neu' && s) antwort(s, st);
+    toast(STATUS_TEXT[st]);
+    return true;
+  }
+
+  function entwurf(s, st) {
+    const p = s.payload && typeof s.payload === 'object' ? s.payload : {};
+    const wo = [s.dept, s.team].filter(Boolean).join(', ');
+    let text = 'vielen Dank für deine Nachricht.\n\n[Antwort eintragen]';
+    if (istAntrag(s) && st === 'angenommen') text = 'vielen Dank für deinen Mitgliedsantrag' + (wo ? ' (' + wo + ')' : '') + '. Der Vorstand hat ihn angenommen, herzlich willkommen!\n\n[Nächste Schritte eintragen, z. B. Trainingsbeginn und Ansprechperson]';
+    else if (istAntrag(s) && st === 'abgelehnt') text = 'vielen Dank für deinen Mitgliedsantrag' + (wo ? ' (' + wo + ')' : '') + '. Leider können wir ihn zurzeit nicht annehmen.\n\n[Grund eintragen oder Zeile löschen]\n\nBei Fragen melde dich gern bei uns.';
+    else if (istAntrag(s)) text = 'vielen Dank für deinen Mitgliedsantrag' + (wo ? ' (' + wo + ')' : '') + '.\n\n[Antwort eintragen]';
+    else if (s.type === 'Probetraining') text = 'vielen Dank für deine Anfrage zum Probetraining' + (wo ? ' (' + wo + ')' : '') + '. Wir freuen uns auf dich!\n\nTermin: [eintragen]\nOrt: [eintragen]\nAnsprechperson: [eintragen]';
+    return {
+      betreff: istAntrag(s) ? 'Dein Mitgliedsantrag bei ' + C.settings.clubName : 'Deine Anfrage an ' + C.settings.clubName,
+      text: 'Hallo ' + String(p['Vorname'] || s.name || '').trim() + ',\n\n' + text + '\n\nSportliche Grüße\n' + C.settings.legalName
+    };
+  }
+
+  function antwort(s, st) {
+    const e = entwurf(s, st);
+    openModal('Antwort an ' + s.name, `<p style="margin-bottom:16px;color:var(--a-ink-soft)">Die Person bekommt nur dann eine Nachricht, wenn du diese Mail abschickst. Bitte die Stellen in eckigen Klammern ergänzen.</p>
+      <div class="field"><label for="aTo">An</label><input id="aTo" value="${esc(s.email)}" readonly /></div>
+      <div class="field"><label for="aSub">Betreff</label><input id="aSub" value="${esc(e.betreff)}" /></div>
+      <div class="field"><label for="aText">Nachricht</label><textarea id="aText" style="min-height:260px">${esc(e.text)}</textarea></div>`,
+      `<button class="btn ghost" type="button" id="mCancel">Ohne Antwort schließen</button>
+       <button class="btn ghost" type="button" id="aCopy">Text kopieren</button>
+       <button class="btn" type="button" id="aOpen">Im Mailprogramm öffnen</button>`);
+    const fertig = () => {
+      if (!/\[[^\]]*\]/.test(el('aText').value)) return true;
+      toast('Bitte zuerst die Stellen in eckigen Klammern ergänzen oder löschen'); el('aText').focus(); return false;
+    };
+    el('mCancel').addEventListener('click', closeModal);
+    el('aCopy').addEventListener('click', async () => {
+      if (!fertig()) return;
+      try { await navigator.clipboard.writeText(el('aText').value); toast('Text kopiert'); }
+      catch (err) { el('aText').select(); toast('Bitte mit Strg+C kopieren'); }
+    });
+    el('aOpen').addEventListener('click', () => {
+      if (!/^[^\s@<>"?&]+@[^\s@<>"?&]+$/.test(String(s.email || ''))) { toast('Die E-Mail-Adresse ist ungültig'); return; }
+      if (!fertig()) return;
+      const ziel = `mailto:${encodeURIComponent(s.email).replace('%40', '@')}?subject=${encodeURIComponent(el('aSub').value)}&body=${encodeURIComponent(el('aText').value.replace(/\r?\n/g, '\r\n'))}`;
+      // Windows öffnet sehr lange Mail-Links nicht
+      if (ziel.length > 1900) { toast('Der Text ist für das Mailprogramm zu lang. Bitte „Text kopieren“ nutzen und in eine neue Mail einfügen.'); return; }
+      location.href = ziel;
+    });
   }
 
   /* ---------- Export / Import ---------- */
@@ -1110,8 +1170,7 @@
 
     c.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => { view = b.dataset.go; location.hash = view; render(); }));
     c.querySelectorAll('[data-sub]').forEach((b) => b.addEventListener('click', () => showSub(b.dataset.sub)));
-    c.querySelectorAll('[data-acc]').forEach((b) => b.addEventListener('click', () => setStatus(b.dataset.acc, 'angenommen')));
-    c.querySelectorAll('[data-rej]').forEach((b) => b.addEventListener('click', () => setStatus(b.dataset.rej, 'abgelehnt')));
+    wireStatus(c);
     c.querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => editPage(b.dataset.page)));
 
     const cfg = COLLECTIONS[view];
@@ -1262,13 +1321,19 @@
 
     const cd = el('clearDone');
     if (cd) cd.addEventListener('click', async () => {
-      const fertig = subs.filter((s) => s.status !== 'neu').length;
-      if (!fertig) { toast('Es gibt keine bearbeiteten Anfragen'); return; }
-      if (!confirm(`${fertig} bearbeitete Anfragen endgültig löschen? Das lässt sich nicht rückgängig machen.`)) return;
-      const res = await DB.removeProcessed();
-      if (!res.ok) { toast('Nicht gelöscht: ' + res.error); return; }
-      subs = (await DB.listSubmissions()) || [];
-      render(); toast('Bearbeitete Anfragen gelöscht');
+      const bearbeitet = subs.filter((s) => s.status !== 'neu');
+      // Angenommene Anträge ohne Mitglied behalten, sonst gingen Adresse und Bankdaten verloren
+      const behalten = bearbeitet.filter((s) => istAntrag(s) && s.status === 'angenommen' && !s.member_id).length;
+      const weg = bearbeitet.filter((s) => !(istAntrag(s) && s.status === 'angenommen' && !s.member_id)).map((s) => s.id);
+      const hinweis = behalten ? `\n\n${behalten} angenommene Mitgliedsanträge bleiben erhalten, weil sie noch nicht als Mitglied übernommen sind.` : '';
+      if (!weg.length) { toast(behalten ? 'Nichts zu löschen. Angenommene Anträge bitte zuerst als Mitglied übernehmen.' : 'Es gibt keine bearbeiteten Anfragen'); return; }
+      if (!confirm(`${weg.length} bearbeitete Anfragen endgültig löschen? Das lässt sich nicht rückgängig machen.${hinweis}`)) return;
+      const res = await DB.removeSubmissions(weg);
+      subs = (await DB.listSubmissions()) || subs;
+      render();
+      toast(!res.ok ? 'Nicht vollständig gelöscht: ' + res.error
+        : res.anzahl < weg.length ? `${res.anzahl} Anfragen gelöscht. ${weg.length - res.anzahl} blieben erhalten, weil sie inzwischen geändert wurden.`
+        : `${res.anzahl} bearbeitete Anfragen gelöscht`);
     });
     const sf = el('setForm');
     if (sf) {

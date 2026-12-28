@@ -44,13 +44,19 @@ async function start(page, opt = {}) {
     if (url.pathname.startsWith('/auth/')) return json(200, {});
     const name = url.pathname.split('/').pop(), t = db[name];
     if (!t) return json(404, { message: 'unbekannt' });
+    // Oder-Bedingungen wie in PostgREST, nur die hier benutzten Vergleiche
+    const oder = (z, ausdruck) => ausdruck.slice(1, -1).split(',').some((t) => {
+      const [k, ...r] = t.split('.'), op = r.join('.');
+      return op === 'is.null' ? z[k] == null : op === 'not.is.null' ? z[k] != null : op.startsWith('neq.') ? z[k] != null && String(z[k]) !== op.slice(4) : false;
+    });
     const passt = (z) => [...url.searchParams].every(([k, v]) => ['select', 'order', 'limit', 'columns', 'on_conflict'].includes(k)
-      || (v.startsWith('eq.') ? String(z[k]) === v.slice(3) : v.startsWith('neq.') ? String(z[k]) !== v.slice(4) : true));
+      || (k === 'or' && oder(z, v))
+      || (k !== 'or' && (v.startsWith('eq.') ? String(z[k]) === v.slice(3) : v.startsWith('neq.') ? String(z[k]) !== v.slice(4) : v.startsWith('in.') ? v.slice(4, -1).split(',').map((x) => x.replace(/"/g, '')).includes(String(z[k])) : true)));
     const zurueck = /return=representation/.test(req.headers().prefer || '');
     if (req.method() === 'GET') return json(200, t.filter(passt));
     if (req.method() === 'POST') { const neu = [].concat(daten).map((x) => ({ id: 'neu-' + (t.length + 1), ...x })); t.push(...neu); return json(201, zurueck ? neu : undefined); }
     if (req.method() === 'PATCH') { const z = t.filter(passt); z.forEach((x) => Object.assign(x, daten)); return json(200, zurueck ? z : undefined); }
-    if (req.method() === 'DELETE') { db[name] = t.filter((z) => !passt(z)); return json(200, undefined); }
+    if (req.method() === 'DELETE') { const raus = t.filter(passt); db[name] = t.filter((z) => !passt(z)); return json(200, zurueck ? raus : undefined); }
     return json(405, {});
   });
   s.schreiben = (tabelle) => s.anfragen.filter((a) => a.pfad.endsWith('/' + tabelle) && a.methode !== 'GET');

@@ -85,9 +85,16 @@
       if (error) return { ok: false, error: error.message };
       return data && data.length ? { ok: true } : { ok: false, error: 'Keine Berechtigung oder Anfrage nicht mehr vorhanden' };
     },
-    async removeProcessed() {
-      const { error } = await client.from('submissions').delete().neq('status', 'neu');
-      return error ? { ok: false, error: error.message } : { ok: true };
+    async removeSubmissions(ids) {
+      let anzahl = 0;
+      for (let i = 0; i < ids.length; i += 100) {
+        // Den Stand in der Datenbank noch einmal prüfen, falls jemand anderes inzwischen etwas geändert hat
+        const { data, error } = await client.from('submissions').delete().in('id', ids.slice(i, i + 100)).neq('status', 'neu')
+          .or('status.neq.angenommen,member_id.not.is.null,type.is.null,type.neq.Mitgliedsantrag').select('id');
+        if (error) return { ok: false, anzahl, error: error.message };
+        anzahl += (data || []).length;
+      }
+      return { ok: true, anzahl };
     },
 
     /* ----- Zugänge ----- */
