@@ -38,7 +38,8 @@ lädt den neuen Stand und lässt die Eingaben stehen.
 
 Einrichtung einer neuen Datenbank. **Auf der bestehenden Datenbank nicht erneut ausführen.**
 Reihenfolge: `supabase.sql`, `supabase-email.sql`, `supabase-zugaenge.sql`, `supabase-zustaendigkeit.sql`,
-`supabase-abteilungen.sql`, `supabase-antrag.sql`.
+`supabase-abteilungen.sql`, `supabase-antrag.sql`. Alle sechs sind nötig. Danach das erste Konto anlegen und
+einmalig von Hand zum Admin machen, der Befehl steht in `supabase-zugaenge.sql` unter Punkt 8.
 
 1. Auf supabase.com ein kostenloses Projekt anlegen.
 2. Im Supabase-Dashboard unter "SQL Editor" die Datei `supabase.sql` ausführen.

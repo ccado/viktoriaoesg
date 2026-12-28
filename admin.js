@@ -260,8 +260,13 @@
 
   /* Einziger Weg, Inhalte zu ändern: erst speichern, dann anzeigen.
      Schlägt es fehl, bleibt alles beim alten Stand und offene Fenster behalten ihre Eingaben. */
+  const geaenderteEinstellungen = () => {
+    const out = {};
+    if (el('setForm')) new FormData(el('setForm')).forEach((v, k) => { if (typeof v === 'string' && v !== String(C.settings[k] == null ? '' : C.settings[k])) out[k] = v; });
+    return out;
+  };
   let speichert = false;
-  async function aendere(mutation, erfolg) {
+  async function aendere(mutation, erfolg, beiKonflikt) {
     if (!canEdit()) { toast('Dein Zugang darf nur lesen'); return false; }
     if (speichert) { toast('Bitte kurz warten, es wird noch gespeichert'); return false; }
     speichert = true;
@@ -275,8 +280,11 @@
       }
       if (res.konflikt) {
         const g = await DB.loadContent();
+        // Die Einstellungen sind kein Fenster: geänderte Felder nach dem Neuzeichnen wieder einsetzen
+        const eingaben = geaenderteEinstellungen();
         if (g.ok && g.content) { S.save(g.content); C = S.load(); render(); }
-        toast('Nicht gespeichert: Jemand anderes hat gerade etwas geändert. Der neue Stand ist geladen, bitte noch einmal speichern.');
+        Object.keys(eingaben).forEach((k) => { el('setForm').elements[k].value = eingaben[k]; });
+        if (!(beiKonflikt && beiKonflikt())) toast('Nicht gespeichert: Jemand anderes hat gerade etwas geändert. Der neue Stand ist geladen, bitte noch einmal speichern.');
       } else toast('Nicht gespeichert: ' + res.error);
       return false;
     } finally { speichert = false; }
@@ -420,7 +428,7 @@
       <td>${esc(p.funktion || '—')}</td>
       <td><span class="pill">${esc(ROLE_LABEL[p.role] || p.role)}</span></td>
       <td>${p.approved ? '<span class="pill angenommen">freigeschaltet</span>' : '<span class="pill wartet">wartet auf Freigabe</span>'}</td>
-      <td class="actions">${p.id === myProfile.id ? '<span class="t-sub">dein Zugang</span>' : admin ? `
+      <td class="actions">${admin && p.id === myProfile.id ? `<button class="btn sm ghost" data-editp="${esc(p.id)}">Bearbeiten</button>` : admin ? `
         <button class="btn sm ghost" data-editp="${esc(p.id)}">Bearbeiten</button>
         <button class="btn sm ghost" data-role="${esc(p.id)}">${p.role === 'admin' ? 'Zu Redaktion' : 'Zu Admin'}</button>
         <button class="btn sm ${p.approved ? 'ghost' : 'ok'}" data-appr="${esc(p.id)}">${p.approved ? 'Sperren' : 'Freischalten'}</button>
@@ -505,6 +513,7 @@
   }
 
   function editProfile(p) {
+    const ich = p.id === myProfile.id; // eigene Rechte nicht ändern, sonst sperrt man sich aus
     const body = `<form id="profForm">
       <div class="grid2">
         <div class="field"><label>Name</label><input name="name" value="${esc(p.name || '')}" /></div>
@@ -512,10 +521,10 @@
         <div class="field"><label>E-Mail (Login)</label><input value="${esc(p.email || '')}" disabled /></div>
         <div class="field"><label>Telefon</label><input name="phone" value="${esc(p.phone || '')}" /></div>
         <div class="field"><label>Foto</label><input name="avatar_url" value="${esc(p.avatar_url || '')}" placeholder="Datei hochladen oder Adresse" />${uploadRow('avatar_url')}</div>
-        <div class="field"><label>Rechte</label><select name="role">${Object.keys(ROLE_LABEL).map((r) => `<option value="${r}"${p.role === r ? ' selected' : ''}>${ROLE_LABEL[r]}</option>`).join('')}</select></div>
-        <label class="check" style="align-self:end"><input type="checkbox" name="approved"${p.approved ? ' checked' : ''} /> Zugang freigeschaltet</label>
+        ${ich ? '' : `<div class="field"><label>Rechte</label><select name="role">${Object.keys(ROLE_LABEL).map((r) => `<option value="${r}"${p.role === r ? ' selected' : ''}>${ROLE_LABEL[r]}</option>`).join('')}</select></div>
+        <label class="check" style="align-self:end"><input type="checkbox" name="approved"${p.approved ? ' checked' : ''} /> Zugang freigeschaltet</label>`}
       </div>
-      ${scopeFields(p)}
+      ${ich ? '' : scopeFields(p)}
       <p class="t-sub">${ROLE_INFO}</p>
     </form>`;
     openModal('Zugang bearbeiten', body, '<button class="btn ghost" type="button" id="mCancel">Abbrechen</button><button class="btn" type="button" id="mSave">Speichern</button>');
@@ -525,11 +534,11 @@
       const fd = new FormData(el('profForm'));
       const patch = {
         name: String(fd.get('name') || ''), funktion: String(fd.get('funktion') || ''),
-        phone: String(fd.get('phone') || ''), role: String(fd.get('role')),
-        avatar_url: String(fd.get('avatar_url') || ''),
-        approved: fd.get('approved') === 'on'
+        phone: String(fd.get('phone') || ''),
+        avatar_url: String(fd.get('avatar_url') || '')
       };
-      if (hasScope()) {
+      if (!ich) { patch.role = String(fd.get('role')); patch.approved = fd.get('approved') === 'on'; }
+      if (!ich && hasScope()) {
         patch.scope_depts = fd.getAll('scope_depts').map(String);
         patch.scope_teams = fd.getAll('scope_teams').map(String);
       }
@@ -881,7 +890,14 @@
         const t = n.teams.find((x) => x.id === team.id);
         if (!t) { toast('Diese Mannschaft gibt es nicht mehr'); return false; }
         t.roster = roster.filter((p) => p.name); t.matches = matches.filter((m) => m.date || m.opponent);
-      }, 'Kader und Spielplan gespeichert').then((ok) => { if (ok) closeModal(); });
+      }, 'Kader und Spielplan gespeichert', () => {
+        const jetzt = C.teams.find((x) => x.id === team.id) || {};
+        const gleich = (k) => JSON.stringify(jetzt[k] || []) === JSON.stringify(team[k] || []);
+        if (gleich('roster') && gleich('matches')) return false;
+        el('mSave').disabled = true;
+        toast('Nicht gespeichert: Jemand anderes hat diesen Kader gerade geändert. Bitte das Fenster schließen und neu öffnen.');
+        return true;
+      }).then((ok) => { if (ok) closeModal(); });
     });
   }
 
@@ -946,7 +962,8 @@
         // Nur die Formularfelder überschreiben, z. B. bleibt der Kader einer Mannschaft erhalten
         const x = Object.assign({}, isNew ? data : liste[i], werte);
         const fin = cfg.before ? cfg.before(x) : x;
-        if (fin.slug !== undefined) {
+        // Die Adresse nur anfassen, wenn sie neu ist oder geändert wurde, Rechte und Mitglieder hängen daran
+        if (fin.slug !== undefined && (isNew || fin.slug !== liste[i].slug)) {
           const basis = slugify(fin.slug) || fin.id;
           let slug = basis, nr = 2;
           while (liste.some((y) => y.slug === slug && y.id !== fin.id)) slug = basis + '-' + nr++;
@@ -1180,6 +1197,7 @@
           const teile = String(r.wish_scope).split(',').map((x) => x.trim());
           patch.scope_depts = C.depts.filter((d) => teile.indexOf(d.name) >= 0).map((d) => d.slug);
           patch.scope_teams = C.teams.filter((t) => teile.indexOf(t.name) >= 0).map((t) => t.slug || t.id);
+          if (!patch.scope_depts.length && !patch.scope_teams.length) { toast('Die gewünschten Bereiche gibt es nicht mehr. Bitte die Person über „Bearbeiten“ freischalten.'); return; }
         } else if (hasScope() && r.wish_scope === 'alle Bereiche') {
           patch.scope_depts = []; patch.scope_teams = [];
         }
@@ -1248,8 +1266,8 @@
       wireUploads('setForm', 'logo');
       sf.addEventListener('submit', (e) => {
         e.preventDefault();
-        const fd = new FormData(sf);
-        aendere((n) => { fd.forEach((v, k) => { if (typeof v === 'string') n.settings[k] = v; }); }, 'Einstellungen gespeichert');
+        const neu = geaenderteEinstellungen();
+        aendere((n) => { Object.assign(n.settings, neu); }, 'Einstellungen gespeichert');
       });
       const ra = el('resetAll');
       if (ra) ra.addEventListener('click', () => {
