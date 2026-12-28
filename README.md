@@ -18,6 +18,12 @@ Supabase, der Browser spricht direkt mit der Datenbank. Die Rechte regelt die Da
 | `vendor/` | Supabase-Bibliothek, selbst ausgeliefert, nur für den Admin-Bereich |
 | `fonts/` | Schriften, selbst ausgeliefert |
 
+## Zwei-Faktor-Anmeldung
+Jeder schaltet sie selbst unter „Meine Rechte“ ein, am besten mit zwei Geräten. Wirksam ist sie erst,
+wenn `supabase-regeln.sql` eingespielt ist, dann prüft auch die Datenbank den Code.
+**Gerät verloren:** Mit einem zweiten Gerät anmelden und das alte entfernen. Gibt es keins, muss jemand mit
+Zugang zum Supabase-Projekt den Eintrag der Person löschen. Vorher sicherstellen, dass sie es wirklich ist.
+
 ## Seiten
 `#/` Start · `#/verein` · `#/abteilungen` · `#/abteilung/:slug` · `#/mannschaften` ·
 `#/news` · `#/news/:slug` · `#/termine` · `#/faq` · `#/dokumente` · `#/kontakt` · `#/impressum` · `#/datenschutz`

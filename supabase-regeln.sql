@@ -204,6 +204,10 @@ language sql stable security definer set search_path = public as $$
   select exists (select 1 from profiles where id = auth.uid() and approved and role = 'admin') and public.zweiter_faktor_ok();
 $$;
 
+drop policy if exists "rechteanfrage stellen" on public.rights_requests;
+create policy "rechteanfrage stellen" on public.rights_requests for insert to authenticated
+  with check (user_id = auth.uid() and status = 'offen' and public.zweiter_faktor_ok());
+
 -- 8) Hilfsfunktionen nicht öffentlich aufrufbar
 do $$ declare f record; begin
   for f in select p.oid::regprocedure as sig from pg_proc p where pronamespace = 'public'::regnamespace and prosecdef and proname <> 'rls_auto_enable' loop

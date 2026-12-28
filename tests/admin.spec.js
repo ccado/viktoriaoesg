@@ -470,3 +470,19 @@ test('Zwei-Faktor: einrichten, abbrechen, ausschalten', async ({ page }) => {
   await expect(page.locator('#zfKarte')).toContainText('ausgeschaltet');
   expect(s.fehler).toEqual([]);
 });
+test('Zwei-Faktor: am anderen Gerät eingeschaltet, Liste bleibt stehen und Hinweis erscheint', async ({ page }) => {
+  const s = await start(page, { angemeldet: true, db: { submissions: [antrag()] } });
+  await offen(page, '#anfragen');
+  await expect(page.locator('[data-sub]')).toHaveCount(1);
+  s.faktoren.push(geraet('fa')); s.db.submissions = [];
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.locator('#toast')).toContainText('Code aus der Authenticator-App');
+  await expect(page.locator('[data-sub]')).toHaveCount(1);
+});
+test('Zwei-Faktor: benutztes Gerät entfernt, danach wird der Code des anderen verlangt', async ({ page }) => {
+  await start(page, { angemeldet: true, faktoren: [geraet('fa'), geraet('fb')] });
+  await page.goto('admin.html#meinerechte');
+  await page.fill('#zfCode', '123456'); await page.click('#zf [type=submit]');
+  page.once('dialog', (d) => d.accept()); await page.click('[data-zfweg="fa"]');
+  await expect(page.locator('#zf #zfCode')).toBeVisible();
+});

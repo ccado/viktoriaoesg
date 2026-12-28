@@ -417,6 +417,10 @@
     try {
       // Ohne Sitzung liefert die Datenbank leere Listen statt eines Fehlers
       if (!(await DB.angemeldet())) { toast('Du bist nicht mehr angemeldet. Bitte die Seite neu laden und neu anmelden.'); return; }
+      // Zwei-Faktor-Anmeldung inzwischen eingeschaltet: Ohne Code liefert die Datenbank ebenfalls leere Listen
+      const faktor = await DB.zweiFaktor();
+      if (!faktor) return;
+      if (faktor.codeFehlt) { toast('Bitte die Seite neu laden und den Code aus der Authenticator-App eingeben.'); return; }
       const stempelVorher = stempel, standVorher = DB.stand;
       const [liste, inhalt] = await Promise.all([DB.listSubmissions(), DB.peekContent()]);
       const fensterOffen = !el('modal') || !el('modal').hidden;
@@ -608,6 +612,7 @@
     if (!karte) return;
     const neu = async (text) => {
       zweiFaktor = (await DB.zweiFaktor()) || zweiFaktor;
+      if (zweiFaktor.codeFehlt) { location.reload(); return; }
       if (!karte.isConnected) return;
       karte.innerHTML = zweiFaktorKarte(); wireZweiFaktor(); if (text) toast(text);
     };
