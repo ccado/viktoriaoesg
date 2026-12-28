@@ -157,3 +157,5 @@ td.actions button{margin-left:6px}
 @media (max-width:900px){.board{grid-template-columns:1fr}.cday{min-height:70px}}
 .sheet__foot{flex-wrap:wrap}
 @media (max-width:760px){.head>div{flex-wrap:wrap}}
+.modal{grid-template-columns:minmax(0,1fr)}
+.detail dd{overflow-wrap:anywhere}
