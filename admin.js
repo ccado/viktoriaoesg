@@ -5,7 +5,7 @@
   let subs = S.submissions();
   let view = location.hash.replace('#', '') || 'dashboard';
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const dt = (d) => { if (!d) return ','; const x = new Date(d); return isNaN(x) ? d : x.toLocaleDateString('de-DE'); };
+  const dt = (d) => { if (!d) return ','; const x = new Date(d); return isNaN(x) ? esc(d) : x.toLocaleDateString('de-DE'); };
   const dtt = (d) => { const x = new Date(d); return isNaN(x) ? '' : x.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); };
   const slugify = (s) => String(s).toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const el = (id) => document.getElementById(id);
@@ -63,7 +63,7 @@
         F.text('times', 'Trainingszeiten'), F.text('image', 'Mannschaftsfoto-URL'), F.num('order', 'Sortierung')],
       blank: () => ({ id: S.uid('t'), name: '', slug: '', group: 'Senioren', dept: 'Fußball', ageClass: '', league: '', coaches: '', contactEmail: '', times: '', image: '', order: 99, roster: [], matches: [] }),
       before: (x) => { if (!x.slug) x.slug = slugify(x.name); if (!x.roster) x.roster = []; if (!x.matches) x.matches = []; return x; },
-      extraActions: (x) => `<button class="btn sm" data-kader="${x.id}">Kader & Spielplan</button>`,
+      extraActions: (x) => `<button class="btn sm" data-kader="${esc(x.id)}">Kader & Spielplan</button>`,
       sort: (a, b) => (a.order || 0) - (b.order || 0)
     },
     depts: {
@@ -289,7 +289,7 @@
     <h2 class="head" style="margin:34px 0 14px"><span style="font-family:var(--disp);font-size:22px;font-weight:700">Neueste Anfragen</span></h2>
     <div class="card">${open.length ? table(
       ['Eingang', 'Anliegen', 'Person', 'Status', ''],
-      open.slice(0, 5).map((s) => `<tr><td>${dtt(s.createdAt)}</td><td><span class="t-title">${esc(s.type)}</span><span class="t-sub">${esc(s.dept || '')}</span></td><td>${esc(s.name)}<span class="t-sub">${esc(s.email)}</span></td><td><span class="pill ${esc(s.status)}">${esc(s.status)}</span></td><td class="actions"><button class="btn sm ghost" data-sub="${s.id}">Ansehen</button></td></tr>`).join('')
+      open.slice(0, 5).map((s) => `<tr><td>${dtt(s.createdAt)}</td><td><span class="t-title">${esc(s.type)}</span><span class="t-sub">${esc(s.dept || '')}</span></td><td>${esc(s.name)}<span class="t-sub">${esc(s.email)}</span></td><td><span class="pill ${esc(s.status)}">${esc(s.status)}</span></td><td class="actions"><button class="btn sm ghost" data-sub="${esc(s.id)}">Ansehen</button></td></tr>`).join('')
     ) : '<div class="empty">Keine offenen Anfragen.</div>'}</div>`;
   }
 
@@ -302,9 +302,9 @@
       <td><span class="t-title">${esc(s.name)}</span><span class="t-sub">${esc(s.email)}${s.phone ? ' · ' + esc(s.phone) : ''}</span></td>
       <td><span class="pill ${esc(s.status)}">${esc(s.status)}</span></td>
       <td class="actions">
-        <button class="btn sm ghost" data-sub="${s.id}">Ansehen</button>
-        ${canEdit() ? `<button class="btn sm ok" data-acc="${s.id}">Annehmen</button>
-        <button class="btn sm danger" data-rej="${s.id}">Ablehnen</button>` : ''}
+        <button class="btn sm ghost" data-sub="${esc(s.id)}">Ansehen</button>
+        ${canEdit() ? `<button class="btn sm ok" data-acc="${esc(s.id)}">Annehmen</button>
+        <button class="btn sm danger" data-rej="${esc(s.id)}">Ablehnen</button>` : ''}
       </td></tr>`).join('');
     return `<div class="head"><div><h1>Anfragen & Anmeldungen</h1><p>${subs.length} Einträge · über das Kontaktformular der Website eingegangen</p></div>
       ${canEdit() ? '<button class="btn ghost" id="clearDone">Bearbeitete löschen</button>' : ''}</div>
@@ -315,7 +315,7 @@
     const list = C[cfg.key].slice().sort(cfg.sort || (() => 0));
     const rows = list.map((x) => `<tr>${cfg.cols.map((c) => `<td>${c.r(x)}</td>`).join('')}
       <td class="actions">${itemEditable(cfg.key, x)
-        ? `${cfg.extraActions ? cfg.extraActions(x) : ''}<button class="btn sm ghost" data-edit="${x.id}">Bearbeiten</button><button class="btn sm danger" data-del="${x.id}">Löschen</button>`
+        ? `${cfg.extraActions ? cfg.extraActions(x) : ''}<button class="btn sm ghost" data-edit="${esc(x.id)}">Bearbeiten</button><button class="btn sm danger" data-del="${esc(x.id)}">Löschen</button>`
         : `${cfg.extraActions ? '<span class="t-sub">nur lesen</span>' : '<span class="t-sub">nur lesen</span>'}`}</td></tr>`).join('');
     return `<div class="head"><div><h1>${cfg.label} verwalten</h1><p>${list.length} ${cfg.unit}</p></div>
       ${sectionEditable(cfg.key) ? `<button class="btn" id="addBtn">+ ${cfg.add}</button>` : ''}</div>
@@ -424,10 +424,10 @@
       <td><span class="pill">${esc(ROLE_LABEL[p.role] || p.role)}</span></td>
       <td>${p.approved ? '<span class="pill angenommen">freigeschaltet</span>' : '<span class="pill wartet">wartet auf Freigabe</span>'}</td>
       <td class="actions">${admin ? `
-        <button class="btn sm ghost" data-editp="${p.id}">Bearbeiten</button>
-        <button class="btn sm ghost" data-role="${p.id}">${p.role === 'admin' ? 'Zu Redaktion' : 'Zu Admin'}</button>
-        <button class="btn sm ${p.approved ? 'ghost' : 'ok'}" data-appr="${p.id}">${p.approved ? 'Sperren' : 'Freischalten'}</button>
-        <button class="btn sm danger" data-delp="${p.id}">Löschen</button>` : '<span class="t-sub">nur Admins</span>'}</td>
+        <button class="btn sm ghost" data-editp="${esc(p.id)}">Bearbeiten</button>
+        <button class="btn sm ghost" data-role="${esc(p.id)}">${p.role === 'admin' ? 'Zu Redaktion' : 'Zu Admin'}</button>
+        <button class="btn sm ${p.approved ? 'ghost' : 'ok'}" data-appr="${esc(p.id)}">${p.approved ? 'Sperren' : 'Freischalten'}</button>
+        <button class="btn sm danger" data-delp="${esc(p.id)}">Löschen</button>` : '<span class="t-sub">nur Admins</span>'}</td>
     </tr>`).join('');
 
     const invRows = invites.map((i) => `<tr>
@@ -452,8 +452,8 @@
         <td>${esc(r.wish_scope || '')}</td>
         <td>${esc(String(r.reason || '').slice(0, 80))}</td>
         <td><span class="pill ${r.status === 'genehmigt' ? 'angenommen' : r.status === 'abgelehnt' ? 'abgelehnt' : 'wartet'}">${esc(r.status)}</span></td>
-        <td class="actions">${r.status === 'offen' ? `<button class="btn sm ok" data-reqok="${r.id}">Genehmigen</button>
-          <button class="btn sm danger" data-reqno="${r.id}">Ablehnen</button>` : ''}</td>
+        <td class="actions">${r.status === 'offen' ? `<button class="btn sm ok" data-reqok="${esc(r.id)}">Genehmigen</button>
+          <button class="btn sm danger" data-reqno="${esc(r.id)}">Ablehnen</button>` : ''}</td>
       </tr>`).join(''))}</div>
       <p class="t-sub" style="margin-top:10px">Genehmigen setzt die gewünschte Rechtestufe. Bereiche danach im Profil anhaken.</p>` : ''}`;
   }
@@ -695,8 +695,8 @@
     });
     const darf = canEdit() && (abteilungsweit || (internTeam && teams.indexOf(internTeam) >= 0));
     const body = rows.map((x) => `<tr>${cfg.cols.map((c) => `<td>${c.r(x)}</td>`).join('')}
-      <td class="actions">${darf ? `<button class="btn sm ghost" data-iedit="${x.id}">Bearbeiten</button>
-        <button class="btn sm danger" data-idel="${x.id}">Löschen</button>` : '<span class="t-sub">nur lesen</span>'}</td></tr>`).join('');
+      <td class="actions">${darf ? `<button class="btn sm ghost" data-iedit="${esc(x.id)}">Bearbeiten</button>
+        <button class="btn sm danger" data-idel="${esc(x.id)}">Löschen</button>` : '<span class="t-sub">nur lesen</span>'}</td></tr>`).join('');
     return `<div class="head">
         <div><h1>${cfg.label}</h1><p>${rows.length} ${cfg.unit} · ${esc(deptName(internDept) || 'keine Abteilung')}${internTeam === '__alle' ? ', alle Mannschaften' : internTeam ? ', ' + esc(teamName(internTeam)) : ', abteilungsweit'} · nur intern, nicht auf der Website</p></div>
         <div style="display:flex;gap:10px;align-items:center">
@@ -759,7 +759,7 @@
 
   function taskBoard(rows, darf) {
     const karte = (t) => `<article class="tcard${t.priority === 'dringend' ? ' tcard--rot' : t.priority === 'hoch' ? ' tcard--gelb' : ''}"
-        draggable="${darf ? 'true' : 'false'}" data-task="${t.id}">
+        draggable="${darf ? 'true' : 'false'}" data-task="${esc(t.id)}">
       <strong>${esc(t.title)}</strong>
       ${t.description ? `<p>${esc(String(t.description).slice(0, 120))}</p>` : ''}
       <div class="tcard__meta">
@@ -768,8 +768,8 @@
         ${t.due_date ? `<span class="pill ${new Date(t.due_date) < new Date() && t.status !== 'erledigt' ? 'neu' : 'wartet'}">${dt(t.due_date)}</span>` : ''}
       </div>
       ${darf ? `<div class="tcard__act">
-        <button class="btn sm ghost" data-iedit="${t.id}">Bearbeiten</button>
-        ${SPALTEN.filter((s) => s !== t.status).map((s) => `<button class="btn sm ghost" data-move="${t.id}" data-to="${esc(s)}">→ ${esc(s)}</button>`).join('')}
+        <button class="btn sm ghost" data-iedit="${esc(t.id)}">Bearbeiten</button>
+        ${SPALTEN.filter((s) => s !== t.status).map((s) => `<button class="btn sm ghost" data-move="${esc(t.id)}" data-to="${esc(s)}">→ ${esc(s)}</button>`).join('')}
       </div>` : ''}
     </article>`;
 
@@ -984,7 +984,7 @@
   function showSub(id) {
     const s = subs.find((x) => x.id === id);
     if (!s) return;
-    const row = (l, v) => v ? `<div><dt>${l}</dt><dd>${esc(v)}</dd></div>` : '';
+    const row = (l, v) => v ? `<div><dt>${esc(l)}</dt><dd>${esc(v)}</dd></div>` : '';
     const pay = s.payload && typeof s.payload === 'object' ? s.payload : null;
     const antragsZeilen = pay
       ? Object.keys(pay).filter((k) => String(pay[k] || '') !== '').map((k) => row(k, pay[k])).join('')
