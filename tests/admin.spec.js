@@ -486,3 +486,9 @@ test('Zwei-Faktor: benutztes Gerät entfernt, danach wird der Code des anderen v
   page.once('dialog', (d) => d.accept()); await page.click('[data-zfweg="fa"]');
   await expect(page.locator('#zf #zfCode')).toBeVisible();
 });
+test('Datei des Admin-Bereichs fehlt: Hinweis statt leerer Seite', async ({ page }) => {
+  await start(page, { angemeldet: true });
+  await page.route('**/admin/kalender.js', (r) => r.abort());
+  await page.goto('admin.html');
+  await expect(page.locator('body')).toContainText('neu laden');
+});

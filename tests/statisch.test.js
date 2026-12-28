@@ -51,3 +51,12 @@ test('Vorschau beim Teilen, Fehlerseite und Domain passen zusammen', () => {
   }
   for (const m of lies('404.html').matchAll(/(?:href|src)="\/([^"]+)"/g)) assert.ok(fs.existsSync(path.join(w, m[1])), m[1]);
 });
+test('Admin-Bereich: alle Dateien eingebunden, keine wird wieder zu groß', () => {
+  const da = fs.readdirSync(path.join(w, 'admin')).sort();
+  const html = [...lies('admin.html').matchAll(/(?:href|src)="admin\/([^"]+)"/g)].map((m) => m[1]).sort();
+  assert.deepEqual(html, da);
+  for (const f of da) {
+    assert.ok(lies('admin/' + f).split('\n').length < 350, f + ' ist zu lang, bitte aufteilen');
+    for (const m of lies('admin/' + f).matchAll(/from '\.\/([^']+)'/g)) assert.ok(da.includes(m[1]), `${f}: ${m[1]} fehlt`);
+  }
+});

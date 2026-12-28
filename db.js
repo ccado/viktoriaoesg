@@ -1,5 +1,5 @@
 /* Datenzugriff auf Supabase.
-   Nur für den Admin-Bereich (admin.js), die Website nutzt website-daten.js. */
+   Nur für den Admin-Bereich (Ordner admin), die Website nutzt website-daten.js. */
 (function () {
   const cfg = window.OSG_SUPABASE || {};
   const configured = !!(cfg.url && cfg.anonKey && window.supabase);

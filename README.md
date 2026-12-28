@@ -11,7 +11,8 @@ Supabase, der Browser spricht direkt mit der Datenbank. Die Rechte regelt die Da
 | `site.js` | Rendert alle öffentlichen Seiten aus dem Inhalts-Store |
 | `styles.css` | Design der Website |
 | `content.js` | **Inhalte + Store** (Startwerte, Speichern, Anfragen) |
-| `admin.html` / `admin.js` / `admin.css` | Admin-Bereich |
+| `admin.html` / `admin.css` | Admin-Bereich, Rahmen und Design |
+| `admin/` | Admin-Bereich, eine Datei je Thema. Einstieg ist `start.js`, gemeinsame Daten liegen in `zustand.js` |
 | `website-daten.js` | Datenzugriff der Website (Inhalte lesen, Anfragen senden) |
 | `db.js` | Datenzugriff des Admin-Bereichs |
 | `supabase-config.js` | Verbindungsdaten |
