@@ -695,6 +695,12 @@
     wireAntrag();
   }
 
+  /* Klare Fehlermeldung, die Eingaben bleiben im Formular stehen */
+  function sendeFehler(note) {
+    note.textContent = 'Das Senden hat nicht funktioniert, bei uns ist nichts angekommen. Bitte versuche es später noch einmal oder schreib uns an ' + C.settings.email + '.';
+    note.className = 'form-note err';
+  }
+
   function wireForm() {
     const f = document.getElementById('anfrageForm');
     if (!f) return;
@@ -722,11 +728,10 @@
             f.reset();
             note.textContent = 'Danke! Deine Anfrage ist eingegangen und wird im Vereinsbüro geprüft.';
             note.className = 'form-note ok';
-          } else {
-            note.textContent = 'Senden hat nicht funktioniert. Bitte schreib uns direkt per E-Mail.';
-            note.className = 'form-note err';
-          }
-        });
+          } else sendeFehler(note);
+        }).catch(() => sendeFehler(note));
+      } else if (DB && DB.ausgefallen) {
+        sendeFehler(note);
       } else {
         S.addSubmission(payload);
         f.reset();
@@ -815,8 +820,10 @@
       if (DB && DB.configured) {
         DB.addSubmission(eintrag).then((res) => {
           if (res.ok) fertig();
-          else { note.textContent = 'Senden hat nicht funktioniert. Bitte schreib uns direkt per E-Mail.'; note.className = 'form-note err'; }
-        });
+          else sendeFehler(note);
+        }).catch(() => sendeFehler(note));
+      } else if (DB && DB.ausgefallen) {
+        sendeFehler(note);
       } else { S.addSubmission(eintrag); fertig(); }
     });
   }
