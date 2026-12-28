@@ -30,8 +30,8 @@
     /* Prüft, welche Schema-Erweiterungen in der Datenbank vorhanden sind */
     async detect() {
       const da = async (tabelle, spalten) => !(await client.from(tabelle).select(spalten).limit(1)).error;
-      const [scope, requests, intern] = await Promise.all([da('profiles', 'id,scope_depts'), da('rights_requests', 'id'), da('members', 'id')]);
-      DB.features = { scope, requests, intern };
+      const [scope, requests, intern, antworten] = await Promise.all([da('profiles', 'id,scope_depts'), da('rights_requests', 'id'), da('members', 'id'), da('antworten', 'id')]);
+      DB.features = { scope, requests, intern, antworten };
       return DB.features;
     },
 
@@ -102,6 +102,33 @@
         anzahl += (data || []).length;
       }
       return { ok: true, anzahl };
+    },
+
+    /* ----- Antworten ----- */
+    async listAntworten(anfrageId) {
+      const { data, error } = await client.from('antworten').select('id,created_at,von,betreff,nachricht,status').eq('submission_id', anfrageId).order('created_at', { ascending: false });
+      if (error) return [];
+      // Offene Rückmeldungen nachholen, die Datenbank hält sie nur einige Stunden vor
+      await Promise.all(data.filter((x) => x.status === 'offen').map(async (x) => { const st = await client.rpc('antwort_status', { antwort: x.id }); if (st.data) x.status = st.data; }));
+      return data;
+    },
+    /* Verschickt über die Datenbank und wartet auf die Rückmeldung des Maildienstes.
+       "unklar" heißt: Die Mail kann angekommen sein, ein zweiter Versuch wäre womöglich doppelt. */
+    async sendeAntwort(anfrageId, betreff, nachricht) {
+      const unklar = { ok: false, unklar: true, error: 'Es ist unklar, ob die Mail rausging. Bitte vor einem neuen Versuch im Vereinspostfach nachsehen, ob die Kopie da ist.' };
+      try {
+        const { data: id, error } = await client.rpc('antwort_senden', { anfrage: anfrageId, betreff, nachricht });
+        // Nur Fehler aus der Datenbank selbst haben einen Code, dann wurde sicher nichts verschickt
+        if (error) return /^([0-9A-Z]{5}|PGRST\d+)$/.test(error.code || '') ? { ok: false, error: error.message } : unklar;
+        for (let i = 0; i < 14; i++) {
+          await new Promise((r) => setTimeout(r, 1000));
+          const st = await client.rpc('antwort_status', { antwort: id });
+          if (st.data === 'verschickt') return { ok: true };
+          if (st.data === 'fehler') return { ok: false, error: 'Der Maildienst hat die Mail abgelehnt.' };
+          if (st.data === 'unklar') return unklar;
+        }
+        return unklar;
+      } catch (e) { return unklar; }
     },
 
     /* ----- Zugänge ----- */

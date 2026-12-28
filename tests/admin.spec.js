@@ -343,6 +343,36 @@ test('Abgleich: neue Anfragen erscheinen von allein, offene Fenster bleiben', as
   await page.clock.runFor(61000);
   await expect(page.locator('.t-title').first()).toHaveText('Fremd 2');
 });
+test('Antwort direkt senden: nur nach Rückfrage, einmal, mit Verlauf', async ({ page }) => {
+  const s = await start(page, { angemeldet: true, db: { submissions: [antrag()] } });
+  const gesendet = () => s.anfragen.filter((a) => a.pfad.endsWith('/antwort_senden'));
+  await offen(page, '#anfragen');
+  await page.click('[data-st=angenommen]');
+  await page.click('#aSend');
+  await expect(page.locator('#toast')).toContainText('eckigen Klammern');
+  await page.fill('#aText', 'Willkommen <b>!</b>');
+  page.once('dialog', (d) => d.dismiss()); await page.click('#aSend');
+  expect(gesendet()).toEqual([]);
+  page.once('dialog', (d) => { expect(d.message()).toContain('neu@test.invalid'); d.accept(); });
+  await page.click('#aSend');
+  await expect(page.locator('#aSend')).toBeDisabled();
+  await expect(page.locator('#toast')).toHaveText('Mail an Neu Person verschickt');
+  await expect(page.locator('#modal')).toBeHidden();
+  expect(gesendet()).toHaveLength(1);
+  // Die Adresse bestimmt die Datenbank, nicht der Browser
+  expect(Object.keys(gesendet()[0].daten).sort()).toEqual(['anfrage', 'betreff', 'nachricht']);
+  await page.click('[data-tab=archiv]'); await page.click('[data-sub]');
+  await expect(page.locator('.verlauf')).toContainText('Willkommen <b>!</b>');
+});
+test('Antwort senden scheitert: Text bleibt stehen, keine Erfolgsmeldung', async ({ page }) => {
+  await start(page, { angemeldet: true, mailstatus: 'fehler', db: { submissions: [antrag()] } });
+  await offen(page, '#anfragen');
+  await page.click('[data-st=angenommen]'); await page.fill('#aText', 'Hallo');
+  page.once('dialog', (d) => d.accept()); await page.click('#aSend');
+  await expect(page.locator('#toast')).toContainText('Nicht gesendet');
+  await expect(page.locator('#aText')).toHaveValue('Hallo');
+  await expect(page.locator('#aSend')).toBeEnabled();
+});
 test('Abgleich: langsame Antwort macht eigene Änderungen nicht rückgängig', async ({ page }) => {
   await page.clock.install();
   let halten = false, frei = [];
@@ -377,4 +407,31 @@ test('Abgleich: abgelaufene Anmeldung leert die Liste nicht', async ({ page }) =
   await page.clock.runFor(61000);
   await expect(page.locator('#toast')).toContainText('nicht mehr angemeldet');
   await expect(page.locator('#content tbody tr')).toHaveCount(1);
+});
+for (const [name, antwort] of Object.entries({ 'Verbindungsabbruch': 'abbruch', 'Zeitüberschreitung': { status: 504, body: { message: 'gateway timeout' } } }))
+  test(`Antwort senden, ${name}: kein zweiter Versand, Hinweis auf das Postfach`, async ({ page }) => {
+    await start(page, { angemeldet: true, db: { submissions: [antrag()] }, antwort: ({ pfad }) => pfad.endsWith('/antwort_senden') && antwort });
+    await offen(page, '#anfragen');
+    await page.click('[data-st=angenommen]'); await page.fill('#aText', 'Hallo');
+    page.once('dialog', (d) => d.accept()); await page.click('#aSend');
+    await expect(page.locator('#toast')).toContainText('unklar');
+    await expect(page.locator('#aSend')).toBeDisabled();
+    await expect(page.locator('#aText')).toHaveValue('Hallo');
+  });
+test('Antwort senden: Ablehnung der Datenbank wird genannt, im Verlauf steht der Zustand', async ({ page }) => {
+  await start(page, { angemeldet: true, db: { submissions: [antrag()], antworten: [{ id: 'x', submission_id: 's1', created_at: '2026-12-01T10:00:00Z', betreff: 'Alt', nachricht: 'x', status: 'fehler' }] },
+    antwort: ({ pfad }) => pfad.endsWith('/antwort_senden') && { status: 400, body: { code: 'P0001', message: 'Keine Berechtigung' } } });
+  await offen(page, '#anfragen');
+  await page.click('[data-sub]');
+  await expect(page.locator('.verlauf')).toContainText('NICHT verschickt');
+  await page.click('#mMail'); await page.fill('#aText', 'Hallo');
+  page.once('dialog', (d) => d.accept()); await page.click('#aSend');
+  await expect(page.locator('#toast')).toHaveText('Nicht gesendet: Keine Berechtigung');
+  await expect(page.locator('#aSend')).toBeEnabled();
+});
+test('Verlauf: offene Rückmeldung wird beim Öffnen nachgeholt', async ({ page }) => {
+  await start(page, { angemeldet: true, db: { submissions: [antrag()], antworten: [{ id: 'x', submission_id: 's1', created_at: '2026-12-01T10:00:00Z', betreff: 'Alt', nachricht: 'x', status: 'offen' }] } });
+  await offen(page, '#anfragen');
+  await page.click('[data-sub]');
+  await expect(page.locator('.verlauf summary .t-sub')).toHaveText(/^verschickt/);
 });

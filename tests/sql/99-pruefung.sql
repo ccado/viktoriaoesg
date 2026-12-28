@@ -105,3 +105,59 @@ do $$ declare m jsonb; s submissions; begin
   if m->>'reply_to' <> 'a.b@x-y.de' then raise 'reply_to fehlt'; end if;
   raise notice 'ok: Antwortadresse nur wenn gültig';
 end $$;
+
+-- Antworten aus dem Admin-Bereich
+truncate net.sent; delete from submissions;
+insert into submissions(id, type, dept, name, email) values
+  ('10000000-0000-4000-8000-000000000001', 'Probetraining', 'Boxen', 'B', 'boxer@test.example'),
+  ('10000000-0000-4000-8000-000000000002', 'Probetraining', 'Fußball', 'F', 'kicker@test.example');
+truncate net.sent;
+create function pg_temp.sende(was text, nr int, erlaubt boolean, text_ text default 'Hallo') returns void language plpgsql as $$
+begin
+  begin perform public.antwort_senden(('10000000-0000-4000-8000-00000000000' || nr)::uuid, 'Betreff', text_);
+  exception when others then if erlaubt then raise exception 'FEHLER: % (%)', was, sqlerrm; end if; raise notice 'ok: % abgelehnt', was; return; end;
+  if not erlaubt then raise exception 'FEHLER: % war möglich', was; end if; raise notice 'ok: %', was;
+end $$;
+grant execute on all functions in schema pg_temp to public;
+select pg_temp.als('anon', null); select pg_temp.sende('Besucher sendet', 1, false); reset role;
+select pg_temp.als('authenticated', 5); select pg_temp.sende('Nur-Lesen sendet', 1, false); reset role;
+select pg_temp.als('authenticated', 4); select pg_temp.sende('Nicht Freigeschalteter sendet', 1, false); reset role;
+select pg_temp.als('authenticated', 2);
+select pg_temp.sende('Boxen antwortet Fußball', 2, false);
+select pg_temp.sende('leere Nachricht', 1, false, ' ');
+select pg_temp.sende('Boxen antwortet Boxen', 1, true, 'Hallo <b>x</b>');
+select pg_temp.sende('zweiter Klick', 1, false);
+select pg_temp.soll('Antwort sichtbar', 'select 1 from antworten', 1);
+select pg_temp.soll('Antwort nicht fälschbar', $$insert into antworten(submission_id, betreff, nachricht) values ('10000000-0000-4000-8000-000000000001', 'x', 'x')$$, -1);
+reset role;
+select pg_temp.als('anon', null); select pg_temp.soll('Besucher sieht keine Antworten', 'select 1 from antworten', -1); reset role;
+do $$ declare b jsonb; begin
+  if (select count(*) from net.sent) <> 1 then raise 'Anzahl %', (select count(*) from net.sent); end if;
+  select body into b from net.sent;
+  if b->'to' <> '["boxer@test.example"]' or b->'bcc' <> '["info@oesg08.de"]' or b->>'html' like '%<b>x%' then raise 'Antwortmail falsch: %', b; end if;
+  raise notice 'ok: Antwort geht an die Person, Kopie an den Verein, Text maskiert';
+end $$;
+-- Empfänger nicht austauschbar, Ergebnis dauerhaft, Limit auch nach dem Löschen
+select pg_temp.als('authenticated', 2);
+select pg_temp.soll('E-Mail-Adresse einer Anfrage nicht änderbar', $$update submissions set email = 'fremd@test.example'$$, -1);
+select pg_temp.soll('Status weiter änderbar', $$update submissions set status = 'erledigt'$$, 1);
+do $$ begin if antwort_status((select id from antworten)) <> 'offen' then raise 'offen'; end if; end $$;
+reset role;
+insert into net._http_response select auftrag, 422, null from antworten;
+select pg_temp.als('authenticated', 2);
+do $$ begin if antwort_status((select id from antworten)) <> 'fehler' then raise 'fehler'; end if; end $$;
+reset role; truncate net._http_response;
+select pg_temp.als('authenticated', 2);
+do $$ begin if antwort_status((select id from antworten)) <> 'fehler' then raise 'nicht dauerhaft'; end if; raise notice 'ok: Versandergebnis bleibt gespeichert'; end $$;
+select pg_temp.sende('neuer Versuch nach Ablehnung', 1, true);
+reset role;
+insert into net._http_response select auftrag, null, 'timeout' from antworten where status = 'offen';
+select pg_temp.als('authenticated', 2);
+do $$ begin if antwort_status((select id from antworten where status = 'offen')) <> 'unklar' then raise 'unklar'; end if; raise notice 'ok: Zeitüberschreitung gilt als unklar'; end $$;
+reset role;
+insert into versand_protokoll select now() from generate_series(1, 40);
+delete from antworten;
+select pg_temp.als('authenticated', 2);
+select pg_temp.sende('mehr als 40 Antworten in einer Stunde', 1, false);
+select pg_temp.soll('Versandprotokoll nicht lesbar', 'select 1 from versand_protokoll', -1);
+reset role;

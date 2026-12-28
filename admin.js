@@ -1096,11 +1096,16 @@
       ${row('Name', s.name)}${row('Geburtsdatum', s.birth)}${row('E-Mail', s.email)}${row('Telefon', s.phone)}
       ${row('Nachricht', s.message)}${row('Status', s.status)}</div>
       ${antragsZeilen ? `<h4 class="group-title" style="margin:20px 0 10px">Antragsdaten</h4><div class="detail">${antragsZeilen}</div>` : ''}
-      ${s.member_id ? '<p class="t-sub" style="margin-top:12px">Bereits in die Mitgliederverwaltung übernommen.</p>' : ''}`,
+      ${s.member_id ? '<p class="t-sub" style="margin-top:12px">Bereits in die Mitgliederverwaltung übernommen.</p>' : ''}<div data-verlauf="${esc(id)}"></div>`,
       `<button class="btn ghost" type="button" id="mMail">E-Mail schreiben</button>
        ${statusKnoepfe(s)}
        ${canEdit() && istAntrag(s) && s.status !== 'abgelehnt' && !s.member_id && DB.features.intern ? '<button class="btn" type="button" id="mTake">Als Mitglied übernehmen</button>' : ''}`);
     wireStatus(el('modal'));
+    if (DB.features.antworten) DB.listAntworten(id).then((liste) => {
+      const box = el('modal').querySelector('[data-verlauf="' + CSS.escape(id) + '"]');
+      if (box && liste.length) box.innerHTML = '<h4 class="group-title" style="margin:20px 0 10px">Bisherige Antworten</h4>' + liste.map((x) =>
+        `<details class="verlauf"><summary>${dtt(x.created_at)} · ${esc(x.betreff)}<span class="t-sub">${x.status === 'verschickt' ? 'verschickt' : x.status === 'fehler' ? 'NICHT verschickt, vom Maildienst abgelehnt' : 'Versand nicht bestätigt'} · ${esc(x.von || '')}</span></summary><p>${esc(x.nachricht)}</p></details>`).join('');
+    });
     el('mMail').addEventListener('click', () => antwort(s, s.status));
     if (el('mTake')) el('mTake').addEventListener('click', () => anfragenAendern(async () => {
       const p = pay || {};
@@ -1167,13 +1172,15 @@
 
   function antwort(s, st) {
     const e = entwurf(s, st);
-    openModal('Antwort an ' + s.name, `<p style="margin-bottom:16px;color:var(--a-ink-soft)">Die Person bekommt nur dann eine Nachricht, wenn du diese Mail abschickst. Bitte die Stellen in eckigen Klammern ergänzen.</p>
+    const direkt = canEdit() && DB.features.antworten;
+    openModal('Antwort an ' + s.name, `<p style="margin-bottom:16px;color:var(--a-ink-soft)">Die Person bekommt nur dann eine Nachricht, wenn du diese Mail abschickst. Bitte die Stellen in eckigen Klammern ergänzen.${direkt ? ' Gesendet wird von der Vereinsadresse, ihr bekommt eine Kopie.' : ''}</p>
       <div class="field"><label for="aTo">An</label><input id="aTo" value="${esc(s.email)}" readonly /></div>
       <div class="field"><label for="aSub">Betreff</label><input id="aSub" value="${esc(e.betreff)}" /></div>
       <div class="field"><label for="aText">Nachricht</label><textarea id="aText" style="min-height:260px">${esc(e.text)}</textarea></div>`,
       `<button class="btn ghost" type="button" id="mCancel">Ohne Antwort schließen</button>
        <button class="btn ghost" type="button" id="aCopy">Text kopieren</button>
-       <button class="btn" type="button" id="aOpen">Im Mailprogramm öffnen</button>`);
+       <button class="btn${direkt ? ' ghost' : ''}" type="button" id="aOpen">Im Mailprogramm öffnen</button>
+       ${direkt ? '<button class="btn" type="button" id="aSend">Jetzt senden</button>' : ''}`);
     const fertig = () => {
       if (!/\[[^\]]*\]/.test(el('aText').value)) return true;
       toast('Bitte zuerst die Stellen in eckigen Klammern ergänzen oder löschen'); el('aText').focus(); return false;
@@ -1183,6 +1190,19 @@
       if (!fertig()) return;
       try { await navigator.clipboard.writeText(el('aText').value); toast('Text kopiert'); }
       catch (err) { el('aText').select(); toast('Bitte mit Strg+C kopieren'); }
+    });
+    if (direkt) el('aSend').addEventListener('click', async () => {
+      if (!fertig()) return;
+      if (!el('aSub').value.trim() || !el('aText').value.trim()) { toast('Bitte Betreff und Nachricht ausfüllen'); return; }
+      if (!confirm('Mail jetzt an ' + s.email + ' senden?')) return;
+      const knopf = el('aSend');
+      knopf.disabled = true; knopf.textContent = 'Wird gesendet...';
+      const res = await DB.sendeAntwort(s.id, el('aSub').value, el('aText').value);
+      // Das Fenster kann inzwischen geschlossen sein
+      if (document.body.contains(knopf)) {
+        if (res.ok) closeModal(); else { knopf.disabled = !!res.unklar; knopf.textContent = res.unklar ? 'Versand unklar' : 'Jetzt senden'; }
+      }
+      toast(res.ok ? 'Mail an ' + s.name + ' verschickt' : res.unklar ? res.error : 'Nicht gesendet: ' + res.error);
     });
     el('aOpen').addEventListener('click', () => {
       if (!/^[^\s@<>"?&]+@[^\s@<>"?&]+$/.test(String(s.email || ''))) { toast('Die E-Mail-Adresse ist ungültig'); return; }
