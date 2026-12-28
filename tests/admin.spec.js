@@ -237,3 +237,10 @@ test('Kader: fremde Änderung an anderer Stelle sperrt das Fenster nicht', async
   await page.click('#mSave');
   await expect(page.locator('#modal')).toBeHidden();
 });
+test('hochgeladene Dateien bekommen eine nicht erratbare Adresse', async ({ page }) => {
+  const s = await start(page, { angemeldet: true, antwort: ({ pfad }) => pfad.includes('/storage/') && { status: 200, body: { Key: 'x', Id: 'x' } } });
+  await offen(page, '#news'); await page.click('[data-edit]');
+  await page.setInputFiles('[data-up=image]', { name: 'Bild 1.png', mimeType: 'image/png', buffer: Buffer.from('x') });
+  await expect(page.locator('.uprow small')).toHaveText('Hochgeladen');
+  expect(s.anfragen.find((a) => a.pfad.includes('/storage/')).pfad).toMatch(/\/[0-9a-f]{8}-[0-9a-f-]{27}-bild-1\.png$/);
+});

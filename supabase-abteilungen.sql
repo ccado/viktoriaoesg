@@ -1,6 +1,12 @@
 -- ÖSG Viktoria 08: Interner Abteilungsbereich
 -- Mitglieder, interne Dokumente, Aufgaben. Nicht öffentlich sichtbar.
 -- Im SQL Editor ausführen, NACH supabase-zustaendigkeit.sql.
+-- Schutz: Auf einer fertig eingerichteten Datenbank würde dieses Skript neuere Regeln überschreiben
+do $$ begin
+  if to_regprocedure('public.anfrage_sichtbar(text, text)') is not null then
+    raise exception 'Schon eingerichtet. Dieses Skript nur bei einer neuen Datenbank ausführen.';
+  end if;
+end $$;
 
 -- 0) Alte Versionen entfernen, damit ein erneuter Durchlauf sauber ist.
 --    cascade räumt die daran hängenden Policies mit weg, sie werden unten neu angelegt.

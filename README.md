@@ -38,7 +38,7 @@ lädt den neuen Stand und lässt die Eingaben stehen.
 
 Einrichtung einer neuen Datenbank. **Auf der bestehenden Datenbank nicht erneut ausführen.**
 Reihenfolge: `supabase.sql`, `supabase-email.sql`, `supabase-zugaenge.sql`, `supabase-zustaendigkeit.sql`,
-`supabase-abteilungen.sql`, `supabase-antrag.sql`. Alle sechs sind nötig. Danach das erste Konto anlegen und
+`supabase-abteilungen.sql`, `supabase-antrag.sql`, `supabase-regeln.sql`. Alle sieben sind nötig. Danach das erste Konto anlegen und
 einmalig von Hand zum Admin machen, der Befehl steht in `supabase-zugaenge.sql` unter Punkt 8.
 
 1. Auf supabase.com ein kostenloses Projekt anlegen.
@@ -131,9 +131,8 @@ Antragsfelder, ein Knopf **Als Mitglied übernehmen** legt daraus direkt einen D
 Mitgliederverwaltung an (Abteilung, Mannschaft, Adresse, SEPA-Angaben im Beitragshinweis,
 Fotoeinwilligung und Angaben zur gesetzlichen Vertretung in den Notizen).
 
-E-Mail: Sobald `supabase-email.sql` mit Resend-Key eingerichtet ist, geht bei jedem Antrag
-automatisch eine Mail mit allen Feldern an die eingetragene Adresse. Antworten geht direkt,
-die Adresse des Antragstellers ist als Antwortadresse gesetzt.
+E-Mail: Bei jeder Anfrage geht ein Hinweis mit Anliegen, Abteilung und Name an die eingetragene Adresse.
+Alle weiteren Angaben, auch Bankdaten, stehen nur im Admin-Bereich.
 
 ## Wichtige Hinweise
 - **Kontaktdaten der Ansprechpartner sind bewusst leer** (Platzhalter). Namen und Funktionen
