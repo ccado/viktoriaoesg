@@ -9,7 +9,7 @@ createdb "$db"; trap 'dropdb "$db"' EXIT
 lauf() { psql -v ON_ERROR_STOP=1 -q -d "$db" "$@"; }
 { cat tests/sql/00-stub.sql
   # pg_net gibt es nur bei Supabase, der Stub ersetzt es
-  for f in supabase supabase-email supabase-zugaenge supabase-zustaendigkeit supabase-abteilungen supabase-antrag; do grep -v 'create extension if not exists pg_net' "$f.sql"; echo; done
+  for f in supabase supabase-email supabase-zugaenge supabase-zustaendigkeit supabase-abteilungen supabase-antrag supabase-regeln supabase-regeln; do grep -v 'create extension if not exists pg_net' "$f.sql"; echo; done
   cat tests/sql/99-pruefung.sql
 } | lauf 2>&1 | grep -E 'ok:|FEHLER|ERROR' ; test "${PIPESTATUS[1]}" = 0
 for f in supabase supabase-zugaenge; do
