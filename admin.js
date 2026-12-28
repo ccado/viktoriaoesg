@@ -159,8 +159,15 @@
     el('forgot').addEventListener('click', async () => {
       const mail = el('mail').value.trim();
       if (!mail) { el('lerr').textContent = 'Bitte zuerst die E-Mail eintragen.'; return; }
+      const knopf = el('forgot');
+      knopf.disabled = true;
+      el('lerr').textContent = 'E-Mail wird verschickt...';
       const res = await DB.resetPassword(mail);
-      el('lerr').textContent = res.ok ? 'Falls es diesen Zugang gibt, ist eine E-Mail zum Zurücksetzen unterwegs.' : 'Die E-Mail konnte nicht verschickt werden. Bitte wende dich an einen Admin.';
+      el('lerr').textContent = res.ok ? 'Falls es diesen Zugang gibt, ist eine E-Mail zum Zurücksetzen unterwegs. Bitte auch im Spam-Ordner nachsehen.'
+        : res.zuOft ? 'Es wurde gerade schon eine E-Mail angefordert. Bitte im Postfach und im Spam-Ordner nachsehen und erst nach einer Minute erneut versuchen.'
+        : 'Die E-Mail konnte nicht verschickt werden. Bitte wende dich an einen Admin.';
+      // Supabase erlaubt nur eine Mail pro Minute
+      if (res.ok || res.zuOft) setTimeout(() => { knopf.disabled = false; }, 60000); else knopf.disabled = false;
     });
   }
 

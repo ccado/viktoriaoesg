@@ -170,7 +170,7 @@
     },
     async resetPassword(email) {
       const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
-      return error ? { ok: false, error: error.message } : { ok: true };
+      return error ? { ok: false, zuOft: error.status === 429, error: error.message } : { ok: true };
     },
     async setPassword(password) {
       const { error } = await client.auth.updateUser({ password });
