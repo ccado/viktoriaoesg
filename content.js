@@ -1,9 +1,8 @@
 /* ÖSG Viktoria 08, Inhalts-Store
    Alle Inhalte der Website liegen hier als Daten und sind im Admin-Bereich editierbar.
-   Persistenz: localStorage. Export/Import als JSON (für Übergabe an ein echtes Backend). */
+   Startwerte und Zwischenspeicher im Browser. Gültig ist der Stand in der Datenbank (db.js). */
 (function () {
   const CKEY = 'osg_content_v1';
-  const SKEY = 'osg_submissions_v1';
 
   const uid = (p) => p + '-' + Math.random().toString(36).slice(2, 8);
 
@@ -35,8 +34,7 @@
       logoUrl: 'logo.png',
       heroStyle: 'foto',
       palette: 'rotblau',
-      headline: 'oswald',
-      adminPin: 'viktoria08'
+      headline: 'oswald'
     },
 
     pages: {
@@ -206,6 +204,7 @@
     });
     (d.people || []).forEach((p) => { if (p.photo === undefined) p.photo = ''; });
     (d.depts || []).forEach((x) => { if (!x.slug) x.slug = slugify(x.name || x.id); });
+    if (d.settings) delete d.settings.adminPin; // früherer Zugangscode, wird nicht mehr benutzt
     if (d.settings && d.settings.logoUrl === undefined) d.settings.logoUrl = 'logo.png';
     if (d.settings && d.settings.heroStyle === undefined) d.settings.heroStyle = 'foto';
     return d;
@@ -228,27 +227,11 @@
       try { localStorage.setItem(CKEY, merker); } catch (e) { /* Speicher gesperrt oder voll */ }
       window.dispatchEvent(new CustomEvent('osg:content'));
     },
-    reset() { merker = null; try { localStorage.removeItem(CKEY); } catch (e) { /* Speicher gesperrt */ } window.dispatchEvent(new CustomEvent('osg:content')); },
-
-    /* Anfragen / Anmeldungen */
-    submissions() {
-      try { return JSON.parse(localStorage.getItem(SKEY) || '[]'); } catch (e) { return []; }
-    },
-    saveSubmissions(list) {
-      localStorage.setItem(SKEY, JSON.stringify(list));
-      window.dispatchEvent(new CustomEvent('osg:submissions'));
-    },
-    addSubmission(s) {
-      const list = Store.submissions();
-      list.unshift(Object.assign({ id: uid('s'), createdAt: new Date().toISOString(), status: 'neu' }, s));
-      Store.saveSubmissions(list);
-    },
-    setStatus(id, status) {
-      const list = Store.submissions().map((s) => (s.id === id ? Object.assign({}, s, { status }) : s));
-      Store.saveSubmissions(list);
-    },
-    removeSubmission(id) { Store.saveSubmissions(Store.submissions().filter((s) => s.id !== id)); }
+    reset() { merker = null; try { localStorage.removeItem(CKEY); } catch (e) { /* Speicher gesperrt */ } window.dispatchEvent(new CustomEvent('osg:content')); }
   };
 
-  window.OSG = { Store, DEFAULTS };
+  // Frühere Versionen legten Formulardaten im Browser ab, Reste entfernen
+  try { localStorage.removeItem('osg_submissions_v1'); } catch (e) { /* Speicher gesperrt */ }
+
+  window.OSG = { Store };
 })();

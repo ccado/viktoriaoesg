@@ -1,13 +1,17 @@
 /* ÖSG Viktoria 08, Admin-Bereich: Inhalte pflegen, Anfragen bearbeiten */
 (function () {
   const S = window.OSG.Store;
+  const DB = window.OSGDB;
   let C = S.load();
-  let subs = S.submissions();
+  let subs = [];
   let view = location.hash.replace('#', '') || 'dashboard';
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const dt = (d) => { if (!d) return ','; const x = new Date(d); return isNaN(x) ? esc(d) : x.toLocaleDateString('de-DE'); };
   const dtt = (d) => { const x = new Date(d); return isNaN(x) ? '' : x.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); };
   const slugify = (s) => String(s).toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const heute = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const STATUS = ['neu', 'angenommen', 'abgelehnt'];
+  const statusPille = (s) => `<span class="pill ${STATUS.indexOf(s) >= 0 ? s : 'wartet'}">${esc(String(s || '').slice(0, 20))}</span>`;
   const el = (id) => document.getElementById(id);
 
   /* ---------- Schemata der Sammlungen ---------- */
@@ -34,7 +38,7 @@
         F.date('date', 'Datum'), F.area('excerpt', 'Kurztext (Teaser)'), F.area('body', 'Text'),
         F.text('image', 'Bild-URL', 'z. B. bilder/news1.jpg')
       ],
-      blank: () => ({ id: S.uid('n'), title: '', slug: '', category: 'Allgemein', date: new Date().toISOString().slice(0, 10), excerpt: '', body: '', image: '' }),
+      blank: () => ({ id: S.uid('n'), title: '', slug: '', category: 'Allgemein', date: heute(), excerpt: '', body: '', image: '' }),
       before: (x) => { if (!x.slug) x.slug = slugify(x.title); return x; },
       sort: (a, b) => (b.date || '').localeCompare(a.date || '')
     },
@@ -46,7 +50,7 @@
         { h: 'Kategorie', r: (x) => `<span class="pill">${esc(x.category || '')}</span>` }
       ],
       fields: [F.text('title', 'Titel'), F.date('date', 'Datum'), F.text('time', 'Uhrzeit', '15:00'), F.text('place', 'Ort'), F.sel('category', 'Kategorie', ['Fußball', 'Boxen', 'Tischtennis', 'Gymnastik', 'Jugend', 'Verein'])],
-      blank: () => ({ id: S.uid('e'), title: '', date: new Date().toISOString().slice(0, 10), time: '', place: '', category: 'Verein' }),
+      blank: () => ({ id: S.uid('e'), title: '', date: heute(), time: '', place: '', category: 'Verein' }),
       sort: (a, b) => (a.date || '').localeCompare(b.date || '')
     },
     teams: {
@@ -82,7 +86,7 @@
       key: 'gallery', label: 'Galerie', unit: 'Bilder', add: 'Neues Bild',
       cols: [{ h: 'Titel', r: (x) => `<span class="t-title">${esc(x.title)}</span><span class="t-sub">${esc(x.url || 'keine Datei')}</span>` }, { h: 'Datum', r: (x) => dt(x.date) }],
       fields: [F.text('title', 'Titel'), F.text('url', 'Bild-URL'), F.date('date', 'Datum')],
-      blank: () => ({ id: S.uid('g'), title: '', url: '', date: new Date().toISOString().slice(0, 10) })
+      blank: () => ({ id: S.uid('g'), title: '', url: '', date: heute() })
     },
     docs: {
       key: 'docs', label: 'Dokumente', unit: 'Dokumente', add: 'Neues Dokument',
@@ -92,7 +96,7 @@
         { h: 'Hinzugefügt', r: (x) => dt(x.date) }
       ],
       fields: [F.text('title', 'Titel'), F.sel('category', 'Kategorie', ['Antragsformulare', 'Satzung & Ordnungen', 'Beiträge', 'Sonstiges']), F.text('url', 'Datei-URL (PDF)'), F.date('date', 'Datum')],
-      blank: () => ({ id: S.uid('doc'), title: '', category: 'Sonstiges', url: '', date: new Date().toISOString().slice(0, 10) })
+      blank: () => ({ id: S.uid('doc'), title: '', category: 'Sonstiges', url: '', date: heute() })
     },
     faq: {
       key: 'faq', label: 'FAQ', unit: 'Fragen', add: 'Neue Frage',
@@ -133,64 +137,51 @@
   ];
 
   /* ---------- Login ---------- */
-  function isAuthed() { return sessionStorage.getItem('osg_admin') === '1'; }
+  const PW_MIN = 10;
 
-  function loginBackend(mode) {
-    const reg = mode === 'register';
+  function loginBackend(hinweis) {
     document.body.innerHTML = `<div class="login"><form class="login__box" id="lf">
-      <h1>${reg ? 'Zugang beantragen' : 'Admin-Bereich'}</h1>
-      <p>${reg
-        ? 'Registriere dich mit deiner E-Mail. Ein Vorstandsmitglied schaltet den Zugang danach frei.'
-        : 'ÖSG Viktoria 08 e.V. Bitte mit deinem Vereinszugang anmelden.'}</p>
-      ${reg ? '<div class="field"><label for="nm">Name</label><input id="nm" type="text" autocomplete="name" /></div>' : ''}
-      <div class="field"><label for="mail">E-Mail</label><input id="mail" type="email" autocomplete="username" /></div>
-      <div class="field"><label for="pw">Passwort</label><input id="pw" type="password" autocomplete="${reg ? 'new-password' : 'current-password'}" /></div>
-      <p class="login__err" id="lerr"></p>
-      <button class="btn" type="submit">${reg ? 'Zugang beantragen' : 'Anmelden'}</button>
-      <button class="btn ghost" type="button" id="switchMode">${reg ? 'Zurück zur Anmeldung' : 'Noch keinen Zugang? Registrieren'}</button>
-      ${reg ? '' : '<button class="btn ghost" type="button" id="forgot">Passwort vergessen</button>'}
+      <h1>Admin-Bereich</h1>
+      <p>ÖSG Viktoria 08 e.V. Bitte mit deinem Vereinszugang anmelden. Neue Zugänge vergibt der Vorstand.</p>
+      <div class="field"><label for="mail">E-Mail</label><input id="mail" type="email" autocomplete="username" required /></div>
+      <div class="field"><label for="pw">Passwort</label><input id="pw" type="password" autocomplete="current-password" required /></div>
+      <p class="login__err" id="lerr" role="status">${esc(hinweis || '')}</p>
+      <button class="btn" type="submit">Anmelden</button>
+      <button class="btn ghost" type="button" id="forgot">Passwort vergessen</button>
     </form></div>`;
-    el('switchMode').addEventListener('click', () => loginBackend(reg ? 'login' : 'register'));
-    if (reg) {
-      el('lf').addEventListener('submit', async (e) => {
-        e.preventDefault();
-        if (el('pw').value.length < 8) { el('lerr').textContent = 'Bitte ein Passwort mit mindestens 8 Zeichen wählen.'; return; }
-        el('lerr').textContent = 'Wird angelegt...';
-        const res = await window.OSGDB.signUp(el('mail').value.trim(), el('pw').value, el('nm').value.trim());
-        if (res.ok) {
-          el('lf').innerHTML = '<h1>Fast fertig</h1><p>Dein Zugang ist beantragt. Sobald ein Vorstandsmitglied ihn freischaltet, kannst du dich anmelden. Falls Supabase eine Bestätigungsmail verschickt, bitte zuerst den Link darin anklicken.</p><a class="btn" href="admin.html">Zur Anmeldung</a>';
-        } else el('lerr').textContent = 'Registrierung fehlgeschlagen: ' + res.error;
-      });
-      return;
-    }
     el('lf').addEventListener('submit', async (e) => {
       e.preventDefault();
       el('lerr').textContent = 'Anmeldung läuft...';
-      const res = await window.OSGDB.signIn(el('mail').value.trim(), el('pw').value);
+      const res = await DB.signIn(el('mail').value.trim(), el('pw').value);
       if (res.ok) location.reload();
-      else el('lerr').textContent = 'Anmeldung fehlgeschlagen: ' + res.error;
+      else el('lerr').textContent = 'Anmeldung fehlgeschlagen. Bitte E-Mail und Passwort prüfen.';
     });
     el('forgot').addEventListener('click', async () => {
       const mail = el('mail').value.trim();
       if (!mail) { el('lerr').textContent = 'Bitte zuerst die E-Mail eintragen.'; return; }
-      const res = await window.OSGDB.resetPassword(mail);
-      el('lerr').textContent = res.ok ? 'E-Mail zum Zurücksetzen ist unterwegs.' : res.error;
+      const res = await DB.resetPassword(mail);
+      el('lerr').textContent = res.ok ? 'Falls es diesen Zugang gibt, ist eine E-Mail zum Zurücksetzen unterwegs.' : 'Die E-Mail konnte nicht verschickt werden. Bitte wende dich an einen Admin.';
     });
   }
 
-  function login() {
-    document.body.innerHTML = `<div class="login"><form class="login__box" id="lf">
-      <h1>Admin-Bereich</h1>
-      <p>ÖSG Viktoria 08 e.V., Verwaltung. Bitte Zugangscode eingeben.</p>
-      <div class="field"><label for="pin">Zugangscode</label><input id="pin" type="password" autocomplete="current-password" /></div>
-      <p class="login__err" id="lerr"></p>
-      <button class="btn" type="submit">Anmelden</button>
-    </form></div>`;
-    el('lf').addEventListener('submit', (e) => {
+  /* Neues Passwort: über den Link aus der Mail oder angemeldet unter "Meine Rechte" */
+  const passwortFelder = `<div class="field"><label for="pw1">Neues Passwort (mindestens ${PW_MIN} Zeichen)</label><input id="pw1" type="password" autocomplete="new-password" required /></div>
+      <div class="field"><label for="pw2">Passwort wiederholen</label><input id="pw2" type="password" autocomplete="new-password" required /></div>
+      <p class="login__err" id="pwErr" role="status"></p>
+      <button class="btn" type="submit">Passwort speichern</button>`;
+  function wirePasswort(form, fertig) {
+    form.addEventListener('submit', async (e) => {
       e.preventDefault();
-      if (el('pin').value === C.settings.adminPin) { sessionStorage.setItem('osg_admin', '1'); location.reload(); }
-      else el('lerr').textContent = 'Zugangscode falsch.';
+      const neu = el('pw1').value;
+      if (neu.length < PW_MIN) { el('pwErr').textContent = 'Das Passwort braucht mindestens ' + PW_MIN + ' Zeichen.'; return; }
+      if (neu !== el('pw2').value) { el('pwErr').textContent = 'Die beiden Eingaben sind verschieden.'; return; }
+      const res = await DB.setPassword(neu);
+      if (res.ok) fertig(); else el('pwErr').textContent = 'Nicht gespeichert: ' + res.error;
     });
+  }
+  function passwortScreen() {
+    document.body.innerHTML = `<div class="login"><form class="login__box" id="pf"><h1>Neues Passwort</h1>${passwortFelder}</form></div>`;
+    wirePasswort(el('pf'), () => { location.replace(location.pathname); });
   }
 
   function setupScreen(p) {
@@ -203,7 +194,7 @@
       <button class="btn ghost" type="button" id="sOut">Abmelden</button>
     </div></div>`;
     el('sReload').addEventListener('click', () => location.reload());
-    el('sOut').addEventListener('click', async () => { await window.OSGDB.signOut(); location.reload(); });
+    el('sOut').addEventListener('click', async () => { await DB.signOut(); location.reload(); });
   }
 
   function fehlerScreen(text, mitAbmelden) {
@@ -215,7 +206,7 @@
       ${mitAbmelden ? '<button class="btn ghost" type="button" id="fOut">Abmelden</button>' : ''}
     </div></div>`;
     el('fReload').addEventListener('click', () => location.reload());
-    if (mitAbmelden) el('fOut').addEventListener('click', async () => { await window.OSGDB.signOut(); location.reload(); });
+    if (mitAbmelden) el('fOut').addEventListener('click', async () => { await DB.signOut(); location.reload(); });
   }
 
   function pendingScreen(p) {
@@ -224,7 +215,7 @@
       <p>Angemeldet als <b>${esc(p.email || '')}</b>. Ein Vorstandsmitglied mit Admin-Rechten muss den Zugang noch freischalten.</p>
       <button class="btn ghost" type="button" id="pOut">Abmelden</button>
     </div></div>`;
-    el('pOut').addEventListener('click', async () => { await window.OSGDB.signOut(); location.reload(); });
+    el('pOut').addEventListener('click', async () => { await DB.signOut(); location.reload(); });
   }
 
   /* ---------- Shell ---------- */
@@ -235,30 +226,27 @@
         <nav class="side__nav" id="nav"></nav>
         <div class="side__foot">
           <button id="exportBtn">Inhalte exportieren (JSON)</button>
-          <button id="importBtn">Inhalte importieren</button>
+          ${isAdminRole() ? '<button id="importBtn">Inhalte importieren</button>' : ''}
           <button id="logout">Abmelden</button>
         </div>
       </aside>
       <div class="main">
         <div class="topbar"><b>Admin-Bereich</b><span class="spacer"></span>
           ${canEdit() ? '' : '<span class="badge-db local">Nur-Lesen-Zugang</span>'}
-          <span class="badge-db${window.OSGDB && window.OSGDB.configured ? '' : ' local'}">${window.OSGDB && window.OSGDB.configured ? 'Backend verbunden' : 'Nur lokal gespeichert'}</span>
           <a class="view" href="index.html" target="_blank" rel="noopener">Website ansehen ↗</a></div>
         <div class="content" id="content"></div>
       </div>
     </div>
-    <div class="modal" id="modal" hidden></div>
-    <div class="toast" id="toast" hidden></div>
+    <div class="modal" id="modal" role="dialog" aria-modal="true" aria-label="Bearbeiten" hidden></div>
+    <div class="toast" id="toast" role="status" hidden></div>
     <input type="file" id="fileIn" accept="application/json" hidden />`;
     el('logout').addEventListener('click', async () => {
-      sessionStorage.removeItem('osg_admin');
-      if (window.OSGDB && window.OSGDB.configured) await window.OSGDB.signOut();
+      await DB.signOut();
       location.reload();
     });
     el('exportBtn').addEventListener('click', exportJson);
-    el('importBtn').addEventListener('click', () => el('fileIn').click());
+    if (el('importBtn')) el('importBtn').addEventListener('click', () => el('fileIn').click());
     el('fileIn').addEventListener('change', importJson);
-    el('modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closeModal(); });
   }
 
   function nav() {
@@ -268,21 +256,30 @@
     el('nav').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { view = b.dataset.v; location.hash = view; render(); }));
   }
 
-  function toast(msg) { const t = el('toast'); t.textContent = msg; t.hidden = false; clearTimeout(t._t); t._t = setTimeout(() => { t.hidden = true; }, 2200); }
-  function persist() {
-    const DB = window.OSGDB;
-    if (DB && DB.configured && !canEdit()) { toast('Dein Zugang darf nur lesen'); return; }
-    const vorher = S.load();
-    S.save(C); C = S.load();
-    if (DB && DB.configured) {
-      DB.saveContent(C).then(async (res) => {
-        if (res.ok) return;
-        // Nicht gespeichert: lokalen Stand zurückrollen, damit nichts Falsches angezeigt wird
-        const remote = await DB.fetchContent();
-        S.save(remote || vorher); C = S.load(); render();
-        toast('Nicht gespeichert: ' + res.error);
-      });
-    }
+  function toast(msg) { const t = el('toast'); t.textContent = msg; t.hidden = false; clearTimeout(t._t); t._t = setTimeout(() => { t.hidden = true; }, Math.max(2200, msg.length * 70)); }
+
+  /* Einziger Weg, Inhalte zu ändern: erst speichern, dann anzeigen.
+     Schlägt es fehl, bleibt alles beim alten Stand und offene Fenster behalten ihre Eingaben. */
+  let speichert = false;
+  async function aendere(mutation, erfolg) {
+    if (!canEdit()) { toast('Dein Zugang darf nur lesen'); return false; }
+    if (speichert) { toast('Bitte kurz warten, es wird noch gespeichert'); return false; }
+    speichert = true;
+    try {
+      const neu = JSON.parse(JSON.stringify(C));
+      if (mutation(neu) === false) return false;
+      const res = await DB.saveContent(neu);
+      if (res.ok) {
+        S.save(neu); C = S.load(); render(); toast(erfolg);
+        return true;
+      }
+      if (res.konflikt) {
+        const g = await DB.loadContent();
+        if (g.ok && g.content) { S.save(g.content); C = S.load(); render(); }
+        toast('Nicht gespeichert: Jemand anderes hat gerade etwas geändert. Der neue Stand ist geladen, bitte noch einmal speichern.');
+      } else toast('Nicht gespeichert: ' + res.error);
+      return false;
+    } finally { speichert = false; }
   }
 
   /* ---------- Views ---------- */
@@ -301,7 +298,7 @@
     <h2 class="head" style="margin:34px 0 14px"><span style="font-family:var(--disp);font-size:22px;font-weight:700">Neueste Anfragen</span></h2>
     <div class="card">${open.length ? table(
       ['Eingang', 'Anliegen', 'Person', 'Status', ''],
-      open.slice(0, 5).map((s) => `<tr><td>${dtt(s.createdAt)}</td><td><span class="t-title">${esc(s.type)}</span><span class="t-sub">${esc(s.dept || '')}</span></td><td>${esc(s.name)}<span class="t-sub">${esc(s.email)}</span></td><td><span class="pill ${esc(s.status)}">${esc(s.status)}</span></td><td class="actions"><button class="btn sm ghost" data-sub="${esc(s.id)}">Ansehen</button></td></tr>`).join('')
+      open.slice(0, 5).map((s) => `<tr><td>${dtt(s.createdAt)}</td><td><span class="t-title">${esc(s.type)}</span><span class="t-sub">${esc(s.dept || '')}</span></td><td>${esc(s.name)}<span class="t-sub">${esc(s.email)}</span></td><td>${statusPille(s.status)}</td><td class="actions"><button class="btn sm ghost" data-sub="${esc(s.id)}">Ansehen</button></td></tr>`).join('')
     ) : '<div class="empty">Keine offenen Anfragen.</div>'}</div>`;
   }
 
@@ -312,7 +309,7 @@
       <td>${dtt(s.createdAt)}</td>
       <td><span class="t-title">${s.type === 'Mitgliedsantrag' ? '★ ' : ''}${esc(s.type)}</span><span class="t-sub">${esc(s.dept || '')}${s.team ? ' · ' + esc(s.team) : ''}</span></td>
       <td><span class="t-title">${esc(s.name)}</span><span class="t-sub">${esc(s.email)}${s.phone ? ' · ' + esc(s.phone) : ''}</span></td>
-      <td><span class="pill ${esc(s.status)}">${esc(s.status)}</span></td>
+      <td>${statusPille(s.status)}</td>
       <td class="actions">
         <button class="btn sm ghost" data-sub="${esc(s.id)}">Ansehen</button>
         ${canEdit() ? `<button class="btn sm ok" data-acc="${esc(s.id)}">Annehmen</button>
@@ -359,7 +356,7 @@
         ${f('phone', 'Telefon')}${f('instagramHandle', 'Instagram-Handle')}
         ${f('instagram', 'Instagram-URL')}${f('groundName', 'Sportplatz, Name')}
         ${f('groundAddress', 'Sportplatz, Adresse')}${f('hallName', 'Halle, Name')}
-        ${f('hallAddress', 'Halle, Adresse')}${f('adminPin', 'Admin-Zugangscode')}
+        ${f('hallAddress', 'Halle, Adresse')}
         <div class="field"><label>Hero-Bereich</label><select name="heroStyle"><option value="foto"${s.heroStyle === 'foto' ? ' selected' : ''}>Mit Foto</option><option value="farbe"${s.heroStyle === 'farbe' ? ' selected' : ''}>Ohne Foto (Farbfläche)</option></select></div>
         <div class="field"><label>Vereinslogo</label><input name="logoUrl" value="${esc(s.logoUrl || '')}" placeholder="Datei hochladen oder Adresse eintragen"${canEdit() ? '' : ' disabled'} />${canEdit() ? uploadRow('logoUrl') : ''}${s.logoUrl ? `<img src="${esc(s.logoUrl)}" alt="" style="max-height:70px;margin-top:8px" />` : '<small>Ohne Logo wird das Platzhalter-Wappen angezeigt</small>'}</div>
         <div class="field"><label>Farbvariante</label><select name="palette">${['rotblau', 'rot', 'blau', 'dezent'].map((p) => `<option value="${p}"${s.palette === p ? ' selected' : ''}>${p}</option>`).join('')}</select></div>
@@ -367,7 +364,7 @@
       </div>
       ${canEdit() ? `<div style="display:flex;gap:10px;margin-top:22px">
         <button class="btn" type="submit">Speichern</button>
-        <button class="btn danger" type="button" id="resetAll">Alle Inhalte zurücksetzen${window.OSGDB && window.OSGDB.configured ? ' (auch im Backend)' : ''}</button>
+        ${isAdminRole() ? '<button class="btn danger" type="button" id="resetAll">Alle Inhalte zurücksetzen</button>' : ''}
       </div>` : '<p class="t-sub" style="margin-top:22px">Dein Zugang darf Einstellungen nur ansehen.</p>'}
     </form>`;
   }
@@ -376,11 +373,7 @@
   let invites = [];
   let requests = [];
   let myProfile = null;
-  const canEdit = () => {
-    const DB = window.OSGDB;
-    if (!DB || !DB.configured) return true;
-    return !!(myProfile && (myProfile.role === 'admin' || myProfile.role === 'redaktion'));
-  };
+  const canEdit = () => !!(myProfile && (myProfile.role === 'admin' || myProfile.role === 'redaktion'));
   const myScope = () => ({
     depts: (myProfile && myProfile.scope_depts) || [],
     teams: (myProfile && myProfile.scope_teams) || []
@@ -413,20 +406,12 @@
     const tn = s.teams.map((x) => { const t = C.teams.find((y) => (y.slug || y.id) === x); return t ? t.name : x; });
     return [dn.join(', '), tn.join(', ')].filter(Boolean).join(' · ');
   };
-  const isAdminRole = () => {
-    const DB = window.OSGDB;
-    if (!DB || !DB.configured) return true;
-    return !!(myProfile && myProfile.role === 'admin');
-  };
+  const isAdminRole = () => !!(myProfile && myProfile.role === 'admin');
 
   const ROLE_LABEL = { admin: 'Admin', redaktion: 'Redaktion', lesen: 'Nur lesen' };
   const ROLE_INFO = 'Admin: alles inklusive Zugänge. Redaktion: Inhalte und Anfragen pflegen. Nur lesen: alles ansehen, nichts ändern.';
 
   function zugaenge() {
-    const DB = window.OSGDB;
-    if (!DB || !DB.configured) {
-      return `<div class="head"><div><h1>Zugänge</h1><p>Ohne Backend gibt es nur den gemeinsamen Zugangscode aus den Einstellungen.</p></div></div>`;
-    }
     const admin = myProfile && myProfile.role === 'admin';
     const rows = profiles.map((p) => `<tr>
       <td>${p.avatar_url ? `<img class="avatar-img" src="${esc(p.avatar_url)}" alt="" />` : `<span class="avatar">${esc((p.name || p.email || '?').charAt(0).toUpperCase())}</span>`}
@@ -435,7 +420,7 @@
       <td>${esc(p.funktion || '—')}</td>
       <td><span class="pill">${esc(ROLE_LABEL[p.role] || p.role)}</span></td>
       <td>${p.approved ? '<span class="pill angenommen">freigeschaltet</span>' : '<span class="pill wartet">wartet auf Freigabe</span>'}</td>
-      <td class="actions">${admin ? `
+      <td class="actions">${p.id === myProfile.id ? '<span class="t-sub">dein Zugang</span>' : admin ? `
         <button class="btn sm ghost" data-editp="${esc(p.id)}">Bearbeiten</button>
         <button class="btn sm ghost" data-role="${esc(p.id)}">${p.role === 'admin' ? 'Zu Redaktion' : 'Zu Admin'}</button>
         <button class="btn sm ${p.approved ? 'ghost' : 'ok'}" data-appr="${esc(p.id)}">${p.approved ? 'Sperren' : 'Freischalten'}</button>
@@ -446,7 +431,7 @@
       <td><span class="t-title">${esc(i.name || '(ohne Namen)')}</span><span class="t-sub">${esc(i.email)}${i.phone ? ' · ' + esc(i.phone) : ''}</span></td>
       <td>${esc(i.funktion || '—')}</td>
       <td><span class="pill">${esc(ROLE_LABEL[i.role] || i.role)}</span></td>
-      <td><span class="pill wartet">noch nicht registriert</span></td>
+      <td><span class="pill wartet">Konto fehlt noch</span></td>
       <td class="actions">${admin ? `<button class="btn sm ghost" data-editi="${esc(i.email)}">Bearbeiten</button>
         <button class="btn sm danger" data-deli="${esc(i.email)}">Zurückziehen</button>` : ''}</td>
     </tr>`).join('');
@@ -470,14 +455,8 @@
       <p class="t-sub" style="margin-top:10px">Genehmigen setzt die gewünschte Rechtestufe. Bereiche danach im Profil anhaken.</p>` : ''}`;
   }
 
-  const hasScope = () => {
-    const DB = window.OSGDB;
-    return !DB || !DB.configured || DB.features.scope;
-  };
-  const hasRequests = () => {
-    const DB = window.OSGDB;
-    return !!(DB && DB.configured && DB.features.requests);
-  };
+  const hasScope = () => DB.features.scope;
+  const hasRequests = () => DB.features.requests;
 
   function scopeFields(p) {
     if (!hasScope()) {
@@ -492,10 +471,6 @@
   }
 
   function meineRechte() {
-    const DB = window.OSGDB;
-    if (!DB || !DB.configured) {
-      return '<div class="head"><div><h1>Meine Rechte</h1><p>Ohne Backend gibt es nur den gemeinsamen Zugangscode.</p></div></div>';
-    }
     const p = myProfile || {};
     const meine = requests.filter((r) => r.user_id === p.id);
     return `<div class="head"><div><h1>Meine Rechte</h1><p>Angemeldet als ${esc(p.email || '')}</p></div></div>
@@ -504,6 +479,8 @@
         <div class="tile"><b style="font-size:22px">${esc(p.funktion || '—')}</b><span>Funktion im Verein</span></div>
         <div class="tile"><b style="font-size:18px">${esc(scopeText())}</b><span>Zuständig für</span></div>
       </div>
+      <div class="head" style="margin:30px 0 14px"><div><h1 style="font-size:22px">Passwort ändern</h1></div></div>
+      <form class="card" id="pwForm" style="padding:24px">${passwortFelder}</form>
       <div class="head" style="margin:30px 0 14px"><div><h1 style="font-size:22px">Mehr Rechte anfragen</h1>
         <p>Die Anfrage geht an die Admins des Vereins.</p></div></div>
       ${!hasRequests() ? '<div class="card" style="padding:24px"><p>Rechteanfragen sind noch nicht eingerichtet. Dafür einmal <b>supabase-zustaendigkeit.sql</b> im Supabase SQL Editor ausführen.</p></div>' : `
@@ -556,9 +533,9 @@
         patch.scope_depts = fd.getAll('scope_depts').map(String);
         patch.scope_teams = fd.getAll('scope_teams').map(String);
       }
-      const res = await window.OSGDB.setProfile(p.id, patch);
+      const res = await DB.setProfile(p.id, patch);
       if (!res.ok) { toast('Fehler: ' + res.error); return; }
-      profiles = (await window.OSGDB.listProfiles()) || profiles;
+      profiles = (await DB.listProfiles()) || profiles;
       closeModal(); render(); toast('Zugang gespeichert');
     });
   }
@@ -575,7 +552,7 @@
         <div class="field"><label>Rechte</label><select name="role">${Object.keys(ROLE_LABEL).map((r) => `<option value="${r}"${i.role === r ? ' selected' : ''}>${ROLE_LABEL[r]}</option>`).join('')}</select></div>
       </div>
       ${scopeFields(i)}
-      <p class="t-sub">Die Person registriert sich auf admin.html mit genau dieser E-Mail und wählt dabei ihr Passwort. Der Zugang ist dann sofort freigeschaltet, Name, Funktion und Rechte werden übernommen.</p>
+      <p class="t-sub">So geht es weiter: 1. In Supabase unter Authentication, Users, „Add user“ ein Konto mit genau dieser E-Mail anlegen. 2. Danach hier auf „Freischalten“ klicken. Name, Funktion und Rechte werden übernommen.</p>
     </form>`;
     openModal(isNew ? 'Zugang anlegen' : 'Einladung bearbeiten', body,
       '<button class="btn ghost" type="button" id="mCancel">Abbrechen</button><button class="btn" type="button" id="mSave">Speichern</button>');
@@ -584,14 +561,14 @@
       const fd = new FormData(el('invForm'));
       const mail = String(fd.get('email') || i.email || '').trim();
       if (!mail) { toast('Bitte eine E-Mail eintragen'); return; }
-      const res = await window.OSGDB.addInvite({
+      const res = await DB.addInvite({
         email: mail, name: String(fd.get('name') || ''), phone: String(fd.get('phone') || ''),
         funktion: String(fd.get('funktion') || ''), role: String(fd.get('role')),
         scope_depts: hasScope() ? fd.getAll('scope_depts').map(String) : [],
         scope_teams: hasScope() ? fd.getAll('scope_teams').map(String) : []
       });
       if (!res.ok) { toast('Fehler: ' + res.error); return; }
-      invites = (await window.OSGDB.listInvites()) || invites;
+      invites = (await DB.listInvites()) || invites;
       closeModal(); render(); toast('Zugang vorbereitet');
     });
   }
@@ -683,10 +660,6 @@
 
   function internView(key) {
     const cfg = INTERN[key];
-    const DB = window.OSGDB;
-    if (!DB || !DB.configured) {
-      return `<div class="head"><div><h1>${cfg.label}</h1><p>Dieser Bereich braucht das Backend. Ohne Datenbank gibt es ihn nicht, weil hier persönliche Daten liegen.</p></div></div>`;
-    }
     if (!DB.features.intern) {
       return `<div class="head"><div><h1>${cfg.label}</h1><p>Noch nicht eingerichtet. Bitte <b>supabase-abteilungen.sql</b> im Supabase SQL Editor ausführen.</p></div></div>`;
     }
@@ -757,10 +730,10 @@
         patch[fl.k] = (fl.t === 'date' && !v) ? null : v;
       });
       const res = isNew
-        ? await window.OSGDB.addRow(cfg.table, patch)
-        : await window.OSGDB.updateRow(cfg.table, x.id, patch);
+        ? await DB.addRow(cfg.table, patch)
+        : await DB.updateRow(cfg.table, x.id, patch);
       if (!res.ok) { toast('Fehler: ' + res.error); return; }
-      internRows[cfg.table] = (await window.OSGDB.rows(cfg.table, cfg.order)) || internRows[cfg.table];
+      internRows[cfg.table] = (await DB.rows(cfg.table, cfg.order)) || internRows[cfg.table];
       closeModal(); render(); toast('Gespeichert');
     });
   }
@@ -824,15 +797,15 @@
     for (let i = 0; i < start; i++) zellen.push('<div class="cday cday--leer"></div>');
     for (let d = 1; d <= tage; d++) {
       const iso = calMonth.y + '-' + String(calMonth.m + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0');
-      const heute = iso === new Date().toISOString().slice(0, 10);
+      const istHeute = iso === heute();
       const drin = eintraege.filter((x) => String(x.date).slice(0, 10) === iso);
-      zellen.push(`<div class="cday${heute ? ' cday--heute' : ''}">
+      zellen.push(`<div class="cday${istHeute ? ' cday--heute' : ''}">
         <span class="cday__nr">${d}</span>
         ${drin.map((x) => `<span class="cev cev--${x.art === 'Spiel' ? 'spiel' : x.art === 'Aufgabe' ? 'aufgabe' : 'termin'}" title="${esc(x.art + ': ' + x.title + (x.extra ? ' · ' + x.extra : ''))}">
           ${x.time ? esc(x.time) + ' ' : ''}${esc(x.title)}</span>`).join('')}
       </div>`);
     }
-    const kommend = eintraege.filter((x) => String(x.date) >= new Date().toISOString().slice(0, 10))
+    const kommend = eintraege.filter((x) => String(x.date) >= heute())
       .sort((a2, b2) => String(a2.date).localeCompare(String(b2.date))).slice(0, 8);
     return `<div class="head">
         <div><h1>Terminkalender</h1><p>Termine, Spiele und Aufgabenfristen an einem Ort</p></div>
@@ -904,26 +877,25 @@
     draw();
     el('mCancel').addEventListener('click', closeModal);
     el('mSave').addEventListener('click', () => {
-      C.teams = C.teams.map((t) => (t.id === team.id
-        ? Object.assign({}, t, { roster: roster.filter((p) => p.name), matches: matches.filter((m) => m.date || m.opponent) })
-        : t));
-      persist(); closeModal(); render(); toast('Kader und Spielplan gespeichert');
+      aendere((n) => {
+        const t = n.teams.find((x) => x.id === team.id);
+        if (!t) { toast('Diese Mannschaft gibt es nicht mehr'); return false; }
+        t.roster = roster.filter((p) => p.name); t.matches = matches.filter((m) => m.date || m.opponent);
+      }, 'Kader und Spielplan gespeichert').then((ok) => { if (ok) closeModal(); });
     });
   }
 
   /* ---------- Modals ---------- */
   function closeModal() { el('modal').hidden = true; el('modal').innerHTML = ''; }
   function openModal(title, bodyHtml, footHtml) {
-    el('modal').innerHTML = `<div class="sheet"><div class="sheet__head"><h2>${esc(title)}</h2><button type="button" id="mClose">×</button></div>
+    el('modal').innerHTML = `<div class="sheet"><div class="sheet__head"><h2>${esc(title)}</h2><button type="button" id="mClose" aria-label="Schließen">×</button></div>
       <div class="sheet__body">${bodyHtml}</div><div class="sheet__foot">${footHtml}</div></div>`;
     el('modal').hidden = false;
     el('mClose').addEventListener('click', closeModal);
   }
 
   const UPLOADABLE = ['image', 'url', 'logo', 'logoUrl', 'photo', 'avatar_url'];
-  const uploadRow = (key) => (window.OSGDB && window.OSGDB.configured)
-    ? `<div class="uprow"><input type="file" data-up="${key}" accept="image/*,application/pdf" /><small>Datei hochladen, die Adresse wird automatisch eingetragen</small></div>`
-    : '<small>Bild- oder Dateiadresse eintragen (Upload erst mit angeschlossenem Backend)</small>';
+  const uploadRow = (key) => `<div class="uprow"><input type="file" data-up="${key}" accept="image/jpeg,image/png,image/webp,image/gif,application/pdf" aria-label="Datei hochladen" /><small>Bild oder PDF bis 10 MB, die Adresse wird automatisch eingetragen</small></div>`;
 
   function wireUploads(formId, folder) {
     const form = el(formId);
@@ -936,7 +908,7 @@
         const hint = inp.parentElement.querySelector('small');
         hint.textContent = 'Wird hochgeladen...';
         const privat = String(folder || '').indexOf('intern') === 0;
-        const res = await window.OSGDB.upload(file, folder, privat ? 'intern' : null);
+        const res = await DB.upload(file, folder, privat ? 'intern' : null);
         if (res.ok) { target.value = res.url; hint.textContent = 'Hochgeladen'; }
         else hint.textContent = 'Upload fehlgeschlagen: ' + res.error;
       });
@@ -961,22 +933,34 @@
     wireUploads('itemForm', cfg.key);
     el('mSave').addEventListener('click', () => {
       const fd = new FormData(el('itemForm'));
-      const out = Object.assign({}, data);
+      const werte = {};
       cfg.fields.forEach((f) => {
-        if (f.t === 'check') out[f.k] = fd.get(f.k) === 'on';
-        else if (f.t === 'number') out[f.k] = Number(fd.get(f.k) || 0);
-        else out[f.k] = String(fd.get(f.k) == null ? '' : fd.get(f.k));
+        if (f.t === 'check') werte[f.k] = fd.get(f.k) === 'on';
+        else if (f.t === 'number') werte[f.k] = Number(fd.get(f.k) || 0);
+        else werte[f.k] = String(fd.get(f.k) == null ? '' : fd.get(f.k));
       });
-      const fin = cfg.before ? cfg.before(out) : out;
-      if (isNew) C[cfg.key].push(fin);
-      else C[cfg.key] = C[cfg.key].map((x) => (x.id === fin.id ? fin : x));
-      persist(); closeModal(); render(); toast('Gespeichert');
+      aendere((n) => {
+        const liste = n[cfg.key];
+        const i = liste.findIndex((x) => x.id === data.id);
+        if (!isNew && i < 0) { toast('Diesen Eintrag gibt es nicht mehr'); return false; }
+        // Nur die Formularfelder überschreiben, z. B. bleibt der Kader einer Mannschaft erhalten
+        const x = Object.assign({}, isNew ? data : liste[i], werte);
+        const fin = cfg.before ? cfg.before(x) : x;
+        if (fin.slug !== undefined) {
+          const basis = slugify(fin.slug) || fin.id;
+          let slug = basis, nr = 2;
+          while (liste.some((y) => y.slug === slug && y.id !== fin.id)) slug = basis + '-' + nr++;
+          fin.slug = slug;
+        }
+        if (isNew) liste.push(fin); else liste[i] = fin;
+      }, 'Gespeichert').then((ok) => { if (ok) closeModal(); });
     });
   }
 
   function editPage(slug) {
     const p = C.pages[slug];
-    const extra = ['kicker', 'sub'].filter((k) => k in p);    const body = `<form id="pageForm">
+    const extra = ['kicker', 'sub'].filter((k) => k in p);
+    const body = `<form id="pageForm">
       <div class="field"><label>Interner Titel</label><input name="title" value="${esc(p.title)}" /></div>
       <div class="field"><label>Überschrift</label><input name="heading" value="${esc(p.heading || '')}" /></div>
       ${extra.map((k) => `<div class="field"><label>${k === 'kicker' ? 'Kicker (kleine Zeile)' : 'Unterzeile'}</label><input name="${k}" value="${esc(p[k])}" /></div>`).join('')}
@@ -988,8 +972,8 @@
     wireUploads('pageForm', 'seiten');
     el('mSave').addEventListener('click', () => {
       const fd = new FormData(el('pageForm'));
-      fd.forEach((v, k) => { C.pages[slug][k] = String(v); });
-      persist(); closeModal(); render(); toast('Seiteninhalt gespeichert');
+      aendere((n) => { fd.forEach((v, k) => { if (typeof v === 'string') n.pages[slug][k] = v; }); }, 'Seiteninhalt gespeichert')
+        .then((ok) => { if (ok) closeModal(); });
     });
   }
 
@@ -1008,74 +992,79 @@
       ${antragsZeilen ? `<h4 class="group-title" style="margin:20px 0 10px">Antragsdaten</h4><div class="detail">${antragsZeilen}</div>` : ''}
       ${s.member_id ? '<p class="t-sub" style="margin-top:12px">Bereits in die Mitgliederverwaltung übernommen.</p>' : ''}`,
       `<button class="btn ghost" type="button" id="mMail">E-Mail schreiben</button>
-       <button class="btn danger" type="button" id="mRej">Ablehnen</button>
-       <button class="btn ok" type="button" id="mAcc">Annehmen</button>`);
-    el('mMail').addEventListener('click', () => { location.href = `mailto:${s.email}?subject=${encodeURIComponent('Deine Anfrage an die ÖSG Viktoria 08')}`; });
+       ${canEdit() ? `<button class="btn danger" type="button" id="mRej">Ablehnen</button>
+       <button class="btn ok" type="button" id="mAcc">Annehmen</button>
+       ${s.type === 'Mitgliedsantrag' && !s.member_id && DB.features.intern ? '<button class="btn" type="button" id="mTake">Als Mitglied übernehmen</button>' : ''}` : ''}`);
+    el('mMail').addEventListener('click', () => {
+      if (!/^[^\s@<>"?&]+@[^\s@<>"?&]+$/.test(String(s.email || ''))) { toast('Die E-Mail-Adresse ist ungültig'); return; }
+      location.href = `mailto:${encodeURIComponent(s.email).replace('%40', '@')}?subject=${encodeURIComponent('Deine Anfrage an die ÖSG Viktoria 08')}`;
+    });
     if (el('mTake')) el('mTake').addEventListener('click', async () => {
       const p = pay || {};
-      const dep = C.depts.find((x) => x.name === s.dept);
+      const dep = C.depts.find((x) => x.name === s.dept || x.slug === s.dept);
+      if (!dep) { toast('Die Abteilung im Antrag ist unbekannt. Bitte das Mitglied von Hand anlegen.'); return; }
+      const datum = (x) => (/^\d{4}-\d{2}-\d{2}$/.test(String(x || '')) ? x : null);
+      el('mTake').disabled = true;
       const tm = C.teams.find((x) => x.name === (s.team || p['Mannschaft']));
       const mitglied = {
-        dept: dep ? dep.slug : (C.depts[0] && C.depts[0].slug) || 'fussball',
+        dept: dep.slug,
         team: tm ? (tm.slug || tm.id) : null,
         first_name: p['Vorname'] || String(s.name || '').split(' ')[0] || s.name,
         last_name: p['Nachname'] || String(s.name || '').split(' ').slice(1).join(' ') || '-',
-        birthdate: p['Geburtsdatum'] || s.birth || null,
+        birthdate: datum(p['Geburtsdatum']) || datum(s.birth),
         email: s.email || null, phone: s.phone || null,
         address: [p['Straße'], p['PLZ und Ort']].filter(Boolean).join(', ') || null,
         status: 'aktiv',
-        member_since: p['Beginn'] || new Date().toISOString().slice(0, 10),
+        member_since: datum(p['Beginn']) || heute(),
         fee_note: [p['Kontoinhaber'] ? 'Kontoinhaber: ' + p['Kontoinhaber'] : '', p['IBAN'] ? 'IBAN: ' + p['IBAN'] : '', p['SEPA-Mandat'] ? 'SEPA: ' + p['SEPA-Mandat'] : ''].filter(Boolean).join(' · ') || null,
         notes: [p['Erziehungsberechtigte(r)'] ? 'EB: ' + p['Erziehungsberechtigte(r)'] + (p['Telefon EB'] ? ', ' + p['Telefon EB'] : '') : '',
                 p['Fotoeinwilligung'] ? 'Fotoeinwilligung: ' + p['Fotoeinwilligung'] : '',
                 s.message || ''].filter(Boolean).join('\n') || null
       };
-      const res = await window.OSGDB.addRow('members', mitglied);
-      if (!res.ok) { toast('Übernahme fehlgeschlagen: ' + res.error); return; }
-      await window.OSGDB.setStatus(id, 'angenommen');
-      internRows.members = (await window.OSGDB.rows('members', 'last_name')) || internRows.members;
-      subs = (await window.OSGDB.listSubmissions()) || subs;
-      closeModal(); render(); toast('Als Mitglied angelegt');
+      const res = await DB.addRow('members', mitglied);
+      if (!res.ok) { el('mTake').disabled = false; toast('Übernahme fehlgeschlagen: ' + res.error); return; }
+      const st = await DB.setStatus(id, 'angenommen', res.id);
+      internRows.members = (await DB.rows('members', 'last_name')) || internRows.members;
+      subs = (await DB.listSubmissions()) || subs;
+      closeModal(); render();
+      toast(st.ok ? 'Als Mitglied angelegt' : 'Mitglied ist angelegt, die Anfrage ließ sich aber nicht aktualisieren: ' + st.error);
     });
     if (el('mAcc')) el('mAcc').addEventListener('click', () => setStatus(id, 'angenommen'));
     if (el('mRej')) el('mRej').addEventListener('click', () => setStatus(id, 'abgelehnt'));
   }
 
   async function setStatus(id, st) {
-    const DB = window.OSGDB;
-    if (DB && DB.configured) {
-      const res = await DB.setStatus(id, st);
-      if (!res.ok) { toast('Backend-Fehler: ' + res.error); return; }
-      subs = (await DB.listSubmissions()) || subs;
-    } else {
-      S.setStatus(id, st); subs = S.submissions();
-    }
+    const res = await DB.setStatus(id, st);
+    if (!res.ok) { toast('Nicht gespeichert: ' + res.error); return; }
+    subs = (await DB.listSubmissions()) || subs;
     closeModal(); render();
     toast(st === 'angenommen' ? 'Anfrage angenommen' : 'Anfrage abgelehnt');
   }
 
   /* ---------- Export / Import ---------- */
   function exportJson() {
-    const blob = new Blob([JSON.stringify({ content: C, submissions: subs }, null, 2)], { type: 'application/json' });
+    const daten = { erstellt: new Date().toISOString(), content: C, submissions: subs, intern: internRows };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }));
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'oesg-viktoria-inhalte.json';
+    a.href = url;
+    a.download = 'oesg-viktoria-sicherung-' + heute() + '.json';
     a.click();
-    toast('Export gestartet');
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    toast('Sicherung erstellt. Sie enthält persönliche Daten und Bankdaten, bitte geschützt ablegen.');
   }
-  function importJson(e) {
+  /* Nur Website-Inhalte. Anfragen und Mitglieder werden nie aus einer Datei eingespielt. */
+  async function importJson(e) {
     const file = e.target.files[0]; if (!file) return;
-    const r = new FileReader();
-    r.onload = () => {
-      try {
-        const d = JSON.parse(r.result);
-        if (d.content) { S.save(d.content); C = S.load(); }
-        if (d.submissions) { S.saveSubmissions(d.submissions); subs = S.submissions(); }
-        render(); toast('Inhalte importiert');
-      } catch (err) { toast('Datei konnte nicht gelesen werden'); }
-    };
-    r.readAsText(file);
+    let neu = null;
+    try { neu = JSON.parse(await file.text()).content; } catch (err) { /* Meldung folgt */ }
     e.target.value = '';
+    const listen = ['news', 'events', 'teams', 'depts', 'gallery', 'docs', 'faq', 'partners', 'people'];
+    const objekt = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+    if (!objekt(neu) || !objekt(neu.settings) || !objekt(neu.pages) || !listen.every((k) => Array.isArray(neu[k]) && neu[k].every(objekt))) {
+      toast('Die Datei enthält keine vollständigen Website-Inhalte. Es wurde nichts geändert.'); return;
+    }
+    if (!confirm(`Alle Website-Inhalte durch die Datei ersetzen?\n\n${neu.news.length} News, ${neu.events.length} Termine, ${neu.teams.length} Mannschaften.\nDas gilt sofort für alle Besucher. Anfragen und Mitglieder bleiben unverändert.`)) return;
+    await aendere((n) => { Object.keys(n).forEach((k) => delete n[k]); Object.assign(n, neu); }, 'Inhalte importiert und gespeichert');
   }
 
   /* ---------- Render ---------- */
@@ -1107,8 +1096,7 @@
       c.querySelectorAll('[data-kader]').forEach((b) => b.addEventListener('click', () => kaderEditor(C.teams.find((x) => x.id === b.dataset.kader))));
       c.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => {
         if (!confirm('Eintrag wirklich löschen?')) return;
-        C[cfg.key] = C[cfg.key].filter((x) => x.id !== b.dataset.del);
-        persist(); render(); toast('Gelöscht');
+        aendere((n) => { n[cfg.key] = n[cfg.key].filter((x) => x.id !== b.dataset.del); }, 'Gelöscht');
       }));
     }
     if (INTERN[view]) {
@@ -1118,9 +1106,9 @@
       const mt = el('modeToggle');
       if (mt) mt.addEventListener('click', () => { boardMode = boardMode === 'board' ? 'liste' : 'board'; render(); });
       c.querySelectorAll('[data-move]').forEach((b) => b.addEventListener('click', async () => {
-        const res = await window.OSGDB.updateRow('tasks', b.dataset.move, { status: b.dataset.to });
+        const res = await DB.updateRow('tasks', b.dataset.move, { status: b.dataset.to });
         if (!res.ok) { toast('Fehler: ' + res.error); return; }
-        internRows.tasks = (await window.OSGDB.rows('tasks', 'due_date')) || internRows.tasks;
+        internRows.tasks = (await DB.rows('tasks', 'due_date')) || internRows.tasks;
         render(); toast('Verschoben nach ' + b.dataset.to);
       }));
       c.querySelectorAll('[data-task]').forEach((card) => {
@@ -1133,9 +1121,9 @@
         col.addEventListener('drop', async (e) => {
           e.preventDefault(); col.classList.remove('over');
           const id = e.dataTransfer.getData('text/plain');
-          const res = await window.OSGDB.updateRow('tasks', id, { status: col.dataset.col });
+          const res = await DB.updateRow('tasks', id, { status: col.dataset.col });
           if (!res.ok) { toast('Fehler: ' + res.error); return; }
-          internRows.tasks = (await window.OSGDB.rows('tasks', 'due_date')) || internRows.tasks;
+          internRows.tasks = (await DB.rows('tasks', 'due_date')) || internRows.tasks;
           render(); toast('Verschoben nach ' + col.dataset.col);
         });
       });
@@ -1145,16 +1133,16 @@
       const ia = el('internAdd');
       if (ia) ia.addEventListener('click', () => internEdit(view, null));
       c.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', async () => {
-        const res = await window.OSGDB.signedUrl(b.dataset.open, 3600);
+        const res = await DB.signedUrl(b.dataset.open);
         if (!res.ok) { toast('Link konnte nicht erzeugt werden: ' + res.error); return; }
         window.open(res.url, '_blank', 'noopener');
       }));
       c.querySelectorAll('[data-iedit]').forEach((b) => b.addEventListener('click', () => internEdit(view, (internRows[cfg.table] || []).find((x) => x.id === b.dataset.iedit))));
       c.querySelectorAll('[data-idel]').forEach((b) => b.addEventListener('click', async () => {
         if (!confirm('Eintrag wirklich löschen?')) return;
-        const res = await window.OSGDB.removeRow(cfg.table, b.dataset.idel);
+        const res = await DB.removeRow(cfg.table, b.dataset.idel);
         if (!res.ok) { toast('Fehler: ' + res.error); return; }
-        internRows[cfg.table] = (await window.OSGDB.rows(cfg.table, cfg.order)) || [];
+        internRows[cfg.table] = (await DB.rows(cfg.table, cfg.order)) || [];
         render(); toast('Gelöscht');
       }));
     }
@@ -1165,23 +1153,25 @@
       el('calToday').addEventListener('click', () => { const d = new Date(); calMonth = { y: d.getFullYear(), m: d.getMonth() }; render(); });
     }
 
+    if (el('pwForm')) wirePasswort(el('pwForm'), () => { el('pwForm').reset(); el('pwErr').textContent = ''; toast('Passwort geändert'); });
     const rf = el('reqForm');
     if (rf) rf.addEventListener('submit', async (e) => {
       e.preventDefault();
       const fd = new FormData(rf);
-      const res = await window.OSGDB.addRequest({
+      const res = await DB.addRequest({
         name: (myProfile && myProfile.name) || '',
         wish_role: String(fd.get('wish_role')),
         wish_scope: fd.getAll('wish_depts').concat(fd.getAll('wish_teams')).map(String).join(', ') || 'alle Bereiche',
         reason: String(fd.get('reason') || '')
       });
       if (!res.ok) { toast('Fehler: ' + res.error); return; }
-      requests = (await window.OSGDB.listRequests()) || requests;
+      requests = (await DB.listRequests()) || requests;
       render(); toast('Anfrage gesendet');
     });
     c.querySelectorAll('[data-reqok]').forEach((b) => b.addEventListener('click', async () => {
       const r = requests.find((x) => x.id === b.dataset.reqok);
       const p = profiles.find((x) => x.id === r.user_id);
+      if (!confirm(`${r.email || 'Diese Person'} freischalten?\n\nRechte: ${ROLE_LABEL[r.wish_role] || 'unverändert'}\nBereiche: ${r.wish_scope || 'unverändert'}`)) return;
       if (p) {
         const patch = { approved: true };
         if (r.wish_role) patch.role = r.wish_role;
@@ -1193,18 +1183,19 @@
         } else if (hasScope() && r.wish_scope === 'alle Bereiche') {
           patch.scope_depts = []; patch.scope_teams = [];
         }
-        await window.OSGDB.setProfile(p.id, patch);
+        const gesetzt = await DB.setProfile(p.id, patch);
+        if (!gesetzt.ok) { toast('Fehler: ' + gesetzt.error); return; }
       }
-      const res = await window.OSGDB.setRequest(r.id, { status: 'genehmigt' });
+      const res = await DB.setRequest(r.id, { status: 'genehmigt' });
       if (!res.ok) { toast('Fehler: ' + res.error); return; }
-      profiles = (await window.OSGDB.listProfiles()) || profiles;
-      requests = (await window.OSGDB.listRequests()) || requests;
+      profiles = (await DB.listProfiles()) || profiles;
+      requests = (await DB.listRequests()) || requests;
       render(); toast('Rechte vergeben');
     }));
     c.querySelectorAll('[data-reqno]').forEach((b) => b.addEventListener('click', async () => {
-      const res = await window.OSGDB.setRequest(b.dataset.reqno, { status: 'abgelehnt' });
+      const res = await DB.setRequest(b.dataset.reqno, { status: 'abgelehnt' });
       if (!res.ok) { toast('Fehler: ' + res.error); return; }
-      requests = (await window.OSGDB.listRequests()) || requests;
+      requests = (await DB.listRequests()) || requests;
       render(); toast('Anfrage abgelehnt');
     }));
 
@@ -1214,51 +1205,42 @@
     c.querySelectorAll('[data-editi]').forEach((b) => b.addEventListener('click', () => editInvite(invites.find((x) => x.email === b.dataset.editi))));
     c.querySelectorAll('[data-deli]').forEach((b) => b.addEventListener('click', async () => {
       if (!confirm('Einladung zurückziehen?')) return;
-      const res = await window.OSGDB.removeInvite(b.dataset.deli);
+      const res = await DB.removeInvite(b.dataset.deli);
       if (!res.ok) { toast('Fehler: ' + res.error); return; }
-      invites = (await window.OSGDB.listInvites()) || [];
+      invites = (await DB.listInvites()) || [];
       render(); toast('Einladung zurückgezogen');
     }));
     c.querySelectorAll('[data-role]').forEach((b) => b.addEventListener('click', async () => {
       const p = profiles.find((x) => x.id === b.dataset.role);
-      const res = await window.OSGDB.setProfile(p.id, { role: p.role === 'admin' ? 'redaktion' : 'admin' });
+      if (p.role !== 'admin' && !confirm(`${p.name || p.email} zum Admin machen? Admins sehen alle Mitgliederdaten und verwalten Zugänge.`)) return;
+      const res = await DB.setProfile(p.id, { role: p.role === 'admin' ? 'redaktion' : 'admin' });
       if (!res.ok) { toast('Fehler: ' + res.error); return; }
-      profiles = (await window.OSGDB.listProfiles()) || profiles;
+      profiles = (await DB.listProfiles()) || profiles;
       render(); toast('Rolle geändert');
     }));
     c.querySelectorAll('[data-appr]').forEach((b) => b.addEventListener('click', async () => {
       const p = profiles.find((x) => x.id === b.dataset.appr);
-      const res = await window.OSGDB.setProfile(p.id, { approved: !p.approved });
+      const res = await DB.setProfile(p.id, { approved: !p.approved });
       if (!res.ok) { toast('Fehler: ' + res.error); return; }
-      profiles = (await window.OSGDB.listProfiles()) || profiles;
+      profiles = (await DB.listProfiles()) || profiles;
       render(); toast(p.approved ? 'Zugang gesperrt' : 'Zugang freigeschaltet');
     }));
-    c.querySelectorAll('[data-role]').forEach((b) => b.addEventListener('click', async () => {
-      const p = profiles.find((x) => x.id === b.dataset.role);
-      const res = await window.OSGDB.setProfile(p.id, { role: p.role === 'admin' ? 'redaktion' : 'admin' });
-      if (!res.ok) { toast('Fehler: ' + res.error); return; }
-      profiles = (await window.OSGDB.listProfiles()) || profiles;
-      render(); toast('Rolle geändert');
-    }));
     c.querySelectorAll('[data-delp]').forEach((b) => b.addEventListener('click', async () => {
-      if (!confirm('Zugang wirklich löschen? Die Person kann sich danach nicht mehr anmelden.')) return;
-      const res = await window.OSGDB.removeProfile(b.dataset.delp);
+      if (!confirm('Zugang wirklich löschen? Die Person hat danach keinen Zugriff mehr. Das Konto selbst bleibt in Supabase unter Authentication, Users, bestehen.')) return;
+      const res = await DB.removeProfile(b.dataset.delp);
       if (!res.ok) { toast('Fehler: ' + res.error); return; }
-      profiles = (await window.OSGDB.listProfiles()) || profiles;
+      profiles = (await DB.listProfiles()) || profiles;
       render(); toast('Zugang gelöscht');
     }));
 
     const cd = el('clearDone');
     if (cd) cd.addEventListener('click', async () => {
-      const DB = window.OSGDB;
-      if (DB && DB.configured) {
-        const res = await DB.removeProcessed();
-        if (!res.ok) { toast('Backend-Fehler: ' + res.error); return; }
-        subs = (await DB.listSubmissions()) || [];
-      } else {
-        S.saveSubmissions(subs.filter((s) => s.status === 'neu'));
-        subs = S.submissions();
-      }
+      const fertig = subs.filter((s) => s.status !== 'neu').length;
+      if (!fertig) { toast('Es gibt keine bearbeiteten Anfragen'); return; }
+      if (!confirm(`${fertig} bearbeitete Anfragen endgültig löschen? Das lässt sich nicht rückgängig machen.`)) return;
+      const res = await DB.removeProcessed();
+      if (!res.ok) { toast('Nicht gelöscht: ' + res.error); return; }
+      subs = (await DB.listSubmissions()) || [];
       render(); toast('Bearbeitete Anfragen gelöscht');
     });
     const sf = el('setForm');
@@ -1266,61 +1248,40 @@
       wireUploads('setForm', 'logo');
       sf.addEventListener('submit', (e) => {
         e.preventDefault();
-        if (window.OSGDB && window.OSGDB.configured && !canEdit()) { toast('Dein Zugang darf nur lesen'); return; }
-        new FormData(sf).forEach((v, k) => { C.settings[k] = String(v); });
-        persist(); render(); toast('Einstellungen gespeichert');
+        const fd = new FormData(sf);
+        aendere((n) => { fd.forEach((v, k) => { if (typeof v === 'string') n.settings[k] = v; }); }, 'Einstellungen gespeichert');
       });
       const ra = el('resetAll');
-      if (ra) ra.addEventListener('click', async () => {
-        const DB = window.OSGDB;
-        if (DB && DB.configured && !canEdit()) { toast('Dein Zugang darf nur lesen'); return; }
-        const msg = DB && DB.configured
-          ? 'Alle Inhalte auf den Ausgangsstand zurücksetzen? Das gilt dann auch für alle Besucher der Website.'
-          : 'Alle Inhalte auf den Ausgangsstand zurücksetzen?';
-        if (!confirm(msg)) return;
-        const vorher = S.load();
-        S.reset(); C = S.load();
-        if (DB && DB.configured) {
-          const res = await DB.saveContent(C);
-          if (!res.ok) {
-            const remote = await DB.fetchContent();
-            S.save(remote || vorher); C = S.load(); render();
-            toast('Nicht zurückgesetzt: ' + res.error);
-            return;
-          }
-        }
-        render(); toast('Inhalte zurückgesetzt');
+      if (ra) ra.addEventListener('click', () => {
+        if (prompt('Das ersetzt alle Texte, Termine und Mannschaften durch den alten Ausgangsstand, sofort und für alle Besucher.\n\nZum Bestätigen ZURÜCKSETZEN eintippen:') !== 'ZURÜCKSETZEN') return;
+        aendere((n) => { const start = S.defaults(); Object.keys(n).forEach((k) => delete n[k]); Object.assign(n, start); }, 'Inhalte zurückgesetzt');
       });
     }
   }
 
   window.addEventListener('hashchange', () => { const v = location.hash.replace('#', ''); if (v && v !== view) { view = v; render(); } });
   async function boot() {
-    const DB = window.OSGDB;
-    if (DB && DB.ausgefallen) { fehlerScreen('Die Verbindung zur Datenbank konnte nicht aufgebaut werden. Bitte Internetverbindung und Werbeblocker prüfen.'); return; }
-    if (DB && DB.configured) {
-      const user = await DB.user();
-      if (!user) { loginBackend('login'); return; }
-      await DB.detect();
-      myProfile = await DB.profile();
-      if (myProfile && myProfile.setupFehlt) { setupScreen(myProfile); return; }
-      if (!myProfile || !myProfile.approved) { pendingScreen(myProfile || { email: user.email }); return; }
-      profiles = (await DB.listProfiles()) || [];
-      invites = (await DB.listInvites()) || [];
-      requests = (await DB.listRequests()) || [];
-      if (DB.features.intern) {
-        internRows.members = (await DB.rows('members', 'last_name')) || [];
-        internRows.internal_docs = (await DB.rows('internal_docs', 'created_at')) || [];
-        internRows.tasks = (await DB.rows('tasks', 'due_date')) || [];
-      }
-      const geladen = await DB.loadContent();
-      if (!geladen.ok) { fehlerScreen('Die Inhalte konnten nicht geladen werden. Bitte gleich noch einmal versuchen.', true); return; }
-      if (geladen.content) S.save(geladen.content); else S.reset();
-      C = S.load();
-      const list = await DB.listSubmissions();
-      if (list) subs = list;
-    } else if (!isAuthed()) { login(); return; }
+    if (!DB || !DB.configured) { fehlerScreen('Die Verbindung zur Datenbank konnte nicht aufgebaut werden. Bitte Internetverbindung und Werbeblocker prüfen.'); return; }
+    const user = await DB.user();
+    if (!user) { loginBackend(DB.recovery || DB.linkFehler ? 'Der Link ist abgelaufen oder wurde schon benutzt. Bitte neu anfordern.' : ''); return; }
+    if (DB.recovery) { passwortScreen(); return; }
+    myProfile = await DB.profile();
+    if (myProfile && myProfile.setupFehlt) { setupScreen(myProfile); return; }
+    if (myProfile && myProfile.fehler) { fehlerScreen('Dein Zugang konnte nicht geprüft werden. Bitte gleich noch einmal versuchen.', true); return; }
+    if (!myProfile || !myProfile.approved) { pendingScreen(myProfile || { email: user.email }); return; }
+    await DB.detect();
+    const intern = (tabelle, sortierung) => (DB.features.intern ? DB.rows(tabelle, sortierung) : null);
+    const [geladen, liste, p, i, r, mitglieder, dokumente, aufgaben] = await Promise.all([
+      DB.loadContent(), DB.listSubmissions(), DB.listProfiles(), DB.listInvites(), DB.listRequests(),
+      intern('members', 'last_name'), intern('internal_docs', 'created_at'), intern('tasks', 'due_date')
+    ]);
+    if (!geladen.ok) { fehlerScreen('Die Inhalte konnten nicht geladen werden. Bitte gleich noch einmal versuchen.', true); return; }
+    if (geladen.content) S.save(geladen.content); else S.reset();
+    C = S.load();
+    subs = liste || []; profiles = p || []; invites = i || []; requests = r || [];
+    internRows = { members: mitglieder || [], internal_docs: dokumente || [], tasks: aufgaben || [] };
     shell(); render();
+    if (!liste) toast('Die Anfragen konnten nicht geladen werden. Bitte neu laden.');
   }
   boot();
 })();

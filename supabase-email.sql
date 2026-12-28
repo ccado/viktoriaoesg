@@ -18,7 +18,7 @@ insert into private_settings (key, value) values
   ('resend_api_key', 'HIER_RESEND_API_KEY_EINSETZEN'),
   ('mail_to',        'info@oesg08.de'),
   ('mail_from',      'ÖSG Viktoria 08 <onboarding@resend.dev>')
-on conflict (key) do update set value = excluded.value;
+on conflict (key) do nothing; -- vorhandene Werte nie überschreiben
 
 -- 3) Funktion, die die Mail verschickt
 create or replace function public.notify_new_submission()

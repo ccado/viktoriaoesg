@@ -1,5 +1,11 @@
 -- ÖSG Viktoria 08: Datenbank-Schema für Supabase
 -- Einmal im Supabase-Dashboard unter "SQL Editor" ausführen.
+-- Schutz: Auf einer fertig eingerichteten Datenbank würde dieses Skript strengere Regeln überschreiben
+do $$ begin
+  if to_regclass('public.profiles') is not null then
+    raise exception 'Schon eingerichtet. Dieses Skript nur bei einer neuen Datenbank ausführen.';
+  end if;
+end $$;
 
 -- 1) Inhalte der Website (eine Zeile, komplettes Inhalts-JSON)
 create table if not exists public.site_content (

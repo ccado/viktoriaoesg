@@ -1,6 +1,12 @@
 -- ÖSG Viktoria 08: Zugänge, Rollen und Einladungen
 -- Im Supabase SQL Editor ausführen, NACH supabase.sql.
 -- Rollen: 'admin' (alles inkl. Zugänge), 'redaktion' (Inhalte und Anfragen), 'lesen' (nur ansehen)
+-- Schutz: Auf einer fertig eingerichteten Datenbank würde dieses Skript strengere Regeln überschreiben
+do $$ begin
+  if to_regclass('public.members') is not null then
+    raise exception 'Schon eingerichtet. Dieses Skript nur bei einer neuen Datenbank ausführen.';
+  end if;
+end $$;
 
 -- 1) Profile
 create table if not exists public.profiles (
@@ -88,7 +94,7 @@ begin
     inv.phone,
     inv.funktion,
     coalesce(inv.role, 'redaktion'),
-    inv.email is not null           -- eingeladene Personen sind sofort freigeschaltet
+    false   -- nie automatisch: ein Admin schaltet unter "Zugänge" frei
   )
   on conflict (id) do nothing;
 
@@ -143,19 +149,8 @@ insert into public.profiles (id, email)
 select id, email from auth.users
 on conflict (id) do nothing;
 
--- 8) Bestehenden Zugang der Vereinsadresse zum Oberadmin machen
-update public.profiles
-   set approved = true, role = 'admin',
-       name     = coalesce(nullif(name, ''), 'Vereinsbüro'),
-       funktion = coalesce(nullif(funktion, ''), 'Geschäftsstelle')
- where lower(email) = lower('info@oesg08.de');
-
--- 9) Zweiten Admin vorbereiten: sobald sich diese Adresse auf admin.html
---    registriert, ist der Zugang sofort freigeschaltet und hat Admin-Rechte.
-insert into public.invites (email, name, funktion, role)
-values ('djojananil@gmail.com', 'Anil', 'Website', 'admin')
-on conflict (email) do update
-   set role = 'admin', name = excluded.name, funktion = excluded.funktion;
+-- 8) Den ersten Admin einmalig von Hand freischalten (Adresse einsetzen):
+--    update public.profiles set approved = true, role = 'admin' where lower(email) = lower('name@beispiel.de');
 
 -- Kontrolle: wer hat welche Rechte?
 -- select email, name, funktion, role, approved from public.profiles order by created_at;

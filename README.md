@@ -1,8 +1,8 @@
 # ÖSG Viktoria 08 e.V., Website + Admin-Bereich
 
-Statische Website (kein Server nötig) mit eigenem Admin-Bereich. Alle Inhalte liegen als
-Daten in `content.js` und lassen sich im Admin-Bereich bearbeiten; Änderungen werden im
-Browser gespeichert (localStorage) und können als JSON exportiert/importiert werden.
+Statische Website ohne Build mit eigenem Admin-Bereich. Inhalte, Anfragen und Zugänge liegen in
+Supabase, der Browser spricht direkt mit der Datenbank. Die Rechte regelt die Datenbank (RLS).
+`content.js` enthält nur Startwerte, falls die Datenbank nicht erreichbar ist.
 
 ## Dateien
 | Datei | Zweck |
@@ -12,38 +12,47 @@ Browser gespeichert (localStorage) und können als JSON exportiert/importiert we
 | `styles.css` | Design der Website |
 | `content.js` | **Inhalte + Store** (Startwerte, Speichern, Anfragen) |
 | `admin.html` / `admin.js` / `admin.css` | Admin-Bereich |
+| `db.js` / `supabase-config.js` | Datenzugriff und Verbindungsdaten |
+| `vendor/` | Supabase-Bibliothek, selbst ausgeliefert |
+| `fonts/` | Schriften, selbst ausgeliefert |
 
 ## Seiten
 `#/` Start · `#/verein` · `#/abteilungen` · `#/abteilung/:slug` · `#/mannschaften` ·
 `#/news` · `#/news/:slug` · `#/termine` · `#/faq` · `#/dokumente` · `#/kontakt` · `#/impressum` · `#/datenschutz`
 
 ## Admin-Bereich
-`admin.html`, Zugangscode: **viktoria08** (in Einstellungen änderbar).
+`admin.html`, Anmeldung mit E-Mail und Passwort.
 
 Bereiche: Dashboard, **Anfragen** (Formulareingänge annehmen/ablehnen), News, Termine,
 Mannschaften, Abteilungen, Galerie, Dokumente, Seiteninhalte (inkl. Impressum/Datenschutz),
 FAQ, Partner, Ansprechpartner, Einstellungen (Vereinsdaten, Adressen, Farbvariante, Schrift).
 
-Export/Import als JSON über die Sidebar, damit lassen sich Inhalte sichern oder später in
-ein echtes Backend übernehmen.
+**Sicherung:** "Inhalte exportieren (JSON)" speichert Website-Inhalte, Anfragen, Mitglieder und Aufgaben.
+Die Datei enthält persönliche Daten und Bankdaten, bitte geschützt ablegen. Der Import spielt nur
+Website-Inhalte zurück. Hochgeladene Dateien sind nicht enthalten.
+
+**Mehrere Personen:** Hat jemand anderes inzwischen gespeichert, lehnt der Admin-Bereich das Speichern ab,
+lädt den neuen Stand und lässt die Eingaben stehen.
 
 ## Backend (Supabase)
 
-Die Website läuft auch ohne Backend (dann lokal im Browser). Für echten Betrieb:
+Einrichtung einer neuen Datenbank. **Auf der bestehenden Datenbank nicht erneut ausführen.**
+Reihenfolge: `supabase.sql`, `supabase-email.sql`, `supabase-zugaenge.sql`, `supabase-zustaendigkeit.sql`,
+`supabase-abteilungen.sql`, `supabase-antrag.sql`.
 
 1. Auf supabase.com ein kostenloses Projekt anlegen.
 2. Im Supabase-Dashboard unter "SQL Editor" die Datei `supabase.sql` ausführen.
    Sie legt Tabellen, Rechte (RLS) und den Datei-Speicher `medien` an.
 3. Unter "Project Settings, API" die Project URL und den anon-Key kopieren und in
-   `supabase-config.js` eintragen.
+   `supabase-config.js` eintragen. Die Adresse zusätzlich in der Content-Security-Policy von
+   `index.html` und `admin.html` anpassen.
 4. Unter "Authentication, Users" für jedes Vorstandsmitglied einen Zugang mit E-Mail und
    Passwort anlegen. Selbstregistrierung dort abschalten
-   (Authentication, Providers, Email: "Allow new users to sign up" aus).
+   (Authentication, Sign In / Providers: "Allow new users to sign up" aus, "Confirm email" an) und
+   unter "URL Configuration" die Adresse des Admin-Bereichs eintragen.
 5. Fertig: Der Admin-Bereich meldet sich dann per E-Mail und Passwort an, Inhalte gelten für
    alle Besucher, Kontaktanfragen landen in der Datenbank, Bilder und PDFs lassen sich direkt
    im Admin hochladen.
-
-Die Topbar im Admin zeigt an, ob das Backend verbunden ist oder nur lokal gespeichert wird.
 
 **E-Mail bei neuer Anfrage:** Datei `supabase-email.sql` einrichten.
 
@@ -75,14 +84,12 @@ Rechtestufen, in der Datenbank durchgesetzt:
 | redaktion | Inhalte pflegen, Anfragen bearbeiten, Dateien hochladen |
 | lesen | alles ansehen, nichts ändern |
 
-Zwei Wege zum Zugang:
-1. **Vorbereiten:** Admin, Zugänge, "+ Zugang anlegen" mit Name, E-Mail, Telefon, Funktion und
-   Rechten. Die Person registriert sich auf `admin.html` mit genau dieser E-Mail und ist danach
-   sofort freigeschaltet.
-2. **Selbst registrieren:** Person legt sich auf `admin.html` ein Konto an, landet auf
-   "Warten auf Freischaltung" und wird von einem Admin unter Zugänge freigegeben.
+Neuen Zugang anlegen:
+1. Admin, Zugänge, "+ Zugang anlegen" mit Name, E-Mail, Funktion und Rechten.
+2. Supabase, Authentication, Users, "Add user": Konto mit genau dieser E-Mail anlegen.
+3. Admin, Zugänge: auf "Freischalten" klicken. Ohne diesen Schritt hat das Konto keine Rechte.
 
-Oberadmin ist `djojananil@gmail.com`. Für `info@oesg08.de` liegt eine Admin-Einladung bereit.
+Eine offene Registrierung gibt es nicht. Besucher und Mitglieder brauchen kein Konto.
 
 ## Interner Abteilungsbereich
 
@@ -139,9 +146,7 @@ die Adresse des Antragstellers ist als Antwortadresse gesetzt.
   Ballkontakt beim Fußball, Sandsack beim Boxen, Tischtennis-Match, Gymnastik/Dehnen.
   Eigene Fotos: im Admin pro Eintrag Bild-URL setzen, dann wird das Stockbild ersetzt.
 - **Hero:** in den Einstellungen umschaltbar zwischen Foto und reiner Farbfläche.
-- Ohne eingetragene Supabase-Zugangsdaten landen Formularanfragen nur im Browser-Speicher.
-- Spielplan/Tabelle: Platz für das fussball.de-Widget ist auf Start-, Termine- und
-  Mannschaftsseite vorgesehen.
+- Ohne Verbindung zur Datenbank meldet das Formular einen Fehler und speichert nichts im Browser.
 
 ## Deployment
 Ordner unverändert hochladen (Netlify Drop, GitHub Pages, klassisches Webhosting).
