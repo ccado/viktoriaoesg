@@ -71,14 +71,14 @@ update private_settings set value='testkey' where key='resend_api_key'; truncate
 insert into internal_docs(dept,title,url) values('fussball','F','intern:f.pdf'),('boxen','B','intern:b.pdf');
 insert into storage.objects(bucket_id,name) values('intern','f.pdf'),('intern','b.pdf');
 select pg_temp.als('anon',null);
-select pg_temp.soll('Kontaktformular', $$insert into submissions(type,dept,team,name,birth,email,phone,message,status) values('Probetraining','Boxen',null,'<b>N</b>','2014','x@test.invalid',null,'hi','neu')$$,1);
-select pg_temp.soll('Antrag', $$insert into submissions(type,dept,name,email,status,payload) values('Mitgliedsantrag','Fußball','Ü Ö','x@test.invalid','neu','{"IBAN":"GEHEIM"}')$$,1);
+select pg_temp.soll('Kontaktformular', $$insert into submissions(type,dept,team,name,birth,email,phone,message,status) values('Probetraining','Boxen',null,'<b>N</b>','2014','x@test.invalid',null,'NACHRICHT <i>','neu')$$,1);
+select pg_temp.soll('Antrag', $$insert into submissions(type,dept,name,email,status,birth,message,payload) values('Mitgliedsantrag','Fußball','Ü Ö','x@test.invalid','neu','GEHEIM-1','GEHEIM-2','{"IBAN":"GEHEIM"}')$$,1);
 select pg_temp.soll('fremder Status', $$insert into submissions(name,email,status) values('x','x@test.invalid','angenommen')$$,-1);
 select pg_temp.soll('zu lang', $$insert into submissions(name,email,message) values('x','x@test.invalid',repeat('a',6000))$$,-1);
 select pg_temp.soll('keine Mailadresse', $$insert into submissions(name,email) values('x','quatsch')$$,-1);
 select pg_temp.soll('Hilfsfunktion gesperrt', $$select public.is_admin()$$,-1);
 reset role;
-do $$ begin if (select count(*) from net.sent)<>2 then raise 'Mailzahl %', (select count(*) from net.sent); end if; if exists(select 1 from net.sent where body::text like '%GEHEIM%' or body::text like '%<b>N%') then raise 'Mailinhalt'; end if; raise notice 'ok: Mails ohne IBAN, maskiert'; end $$;
+do $$ begin if (select count(*) from net.sent)<>2 then raise 'Mailzahl %', (select count(*) from net.sent); end if; if (select count(*) from net.sent where body->>'html' like '%NACHRICHT &lt;i&gt;%' or body->>'html' like '%vorhanden</td><td>ja%')<>2 then raise 'Mailinhalt fehlt'; end if; if exists(select 1 from net.sent where body::text like '%GEHEIM%' or body->>'html' like '%<b>N%') then raise 'Mailinhalt'; end if; raise notice 'ok: Mails ohne IBAN, maskiert'; end $$;
 delete from submissions where dept is null;
 select pg_temp.als('authenticated',2);
 select pg_temp.soll('Boxen sieht Box-Anfrage, nicht Fußball','select 1 from submissions',1);
