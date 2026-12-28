@@ -12,7 +12,7 @@ $$;
 -- 2) Formular: nur plausible Anfragen, Status und interne Felder nicht von außen setzbar
 drop policy if exists "anfragen anlegen" on public.submissions;
 create policy "anfragen anlegen" on public.submissions for insert to anon, authenticated with check (
-  status = 'neu' and note is null and member_id is null
+  status = 'neu' and note is null and member_id is null and created_at = now()
   and length(btrim(name)) between 1 and 250
   and length(email) between 5 and 254 and email ~ '^[^[:space:]@<>"]+@[^[:space:]@<>"]+\.[^[:space:]@<>"]+$'
   and length(coalesce(type, '')) <= 100 and length(coalesce(dept, '')) <= 100 and length(coalesce(team, '')) <= 200
@@ -66,6 +66,7 @@ create or replace function public.anfrage_mail(s public.submissions, cfg jsonb, 
 language plpgsql stable set search_path = public as $$
 declare
   antrag boolean := coalesce(s.type, '') = 'Mitgliedsantrag';
+  antwort_an text := case when s.email ~ '^[A-Za-z0-9_%+-]+(\.[A-Za-z0-9_%+-]+)*@([A-Za-z0-9-]+\.)+[A-Za-z]{2,}$' then s.email end;
   zeilen text := '';
   f record;
 begin
@@ -87,8 +88,8 @@ begin
       || case when not antrag and btrim(coalesce(s.message, '')) <> '' then '<p style="white-space:pre-wrap;background:#f5f7fa;padding:12px 14px">' || html_text(s.message) || '</p>' else '' end
       || case when antrag then '<p>Adresse, Geburtsdatum und Bankdaten stehen aus Datenschutzgründen nur im Admin-Bereich.</p>' else '' end
       || '<p><a href="https://oesg08.de/admin.html#anfragen">Im Admin-Bereich öffnen</a></p>'
-      || '<p style="font-size:13px;color:#667">Wenn du auf diese Mail antwortest, geht deine Antwort direkt an die Person.</p></div>',
-    'reply_to', case when s.email ~ '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$' then s.email end));
+      || '<p style="font-size:13px;color:#667">' || case when antwort_an is null then 'Zum Antworten bitte die E-Mail-Adresse oben verwenden.' else 'Wenn du auf diese Mail antwortest, geht deine Antwort direkt an die Person.' end || '</p></div>',
+    'reply_to', antwort_an));
 end $$;
 revoke execute on function public.anfrage_mail(public.submissions, jsonb, boolean) from public, anon, authenticated;
 create or replace function public.notify_new_submission() returns trigger

@@ -74,6 +74,7 @@ select pg_temp.als('anon',null);
 select pg_temp.soll('Kontaktformular', $$insert into submissions(type,dept,team,name,birth,email,phone,message,status) values('Probetraining','Boxen',null,'<b>N</b>','2014','x@test.invalid',null,'NACHRICHT <i>','neu')$$,1);
 select pg_temp.soll('Antrag', $$insert into submissions(type,dept,name,email,status,birth,message,payload) values('Mitgliedsantrag','Fußball','Ü Ö','x@test.invalid','neu','GEHEIM-1','GEHEIM-2','{"IBAN":"GEHEIM"}')$$,1);
 select pg_temp.soll('fremder Status', $$insert into submissions(name,email,status) values('x','x@test.invalid','angenommen')$$,-1);
+select pg_temp.soll('fremdes Datum', $$insert into submissions(name,email,created_at) values('x','x@test.invalid','2099-01-01')$$,-1);
 select pg_temp.soll('zu lang', $$insert into submissions(name,email,message) values('x','x@test.invalid',repeat('a',6000))$$,-1);
 select pg_temp.soll('keine Mailadresse', $$insert into submissions(name,email) values('x','quatsch')$$,-1);
 select pg_temp.soll('Hilfsfunktion gesperrt', $$select public.is_admin()$$,-1);
@@ -96,3 +97,11 @@ select pg_temp.soll('Admin sieht alle Anfragen',$$select 1 from submissions$$,2+
 reset role;
 insert into submissions(name,email) select 'x','x@test.invalid' from generate_series(1,40);
 do $$ begin if (select count(*) from net.sent)>21 then raise 'Mailbremse %', (select count(*) from net.sent); end if; if (select count(*) from submissions)<40 then raise 'verloren'; end if; raise notice 'ok: Mailbremse, keine Anfrage verloren'; end $$;
+do $$ declare m jsonb; s submissions; begin
+  select * into s from submissions limit 1;
+  s.email := 'a..b@x.de'; m := anfrage_mail(s, '{"mail_from":"a","mail_to":"b"}');
+  if m ? 'reply_to' or m->>'html' not like '%Adresse oben%' then raise 'reply_to'; end if;
+  s.email := 'a.b@x-y.de'; m := anfrage_mail(s, '{"mail_from":"a","mail_to":"b"}');
+  if m->>'reply_to' <> 'a.b@x-y.de' then raise 'reply_to fehlt'; end if;
+  raise notice 'ok: Antwortadresse nur wenn gültig';
+end $$;
