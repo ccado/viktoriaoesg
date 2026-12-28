@@ -184,7 +184,31 @@ begin
   return a.status;
 end $$;
 
--- 7) Hilfsfunktionen nicht öffentlich aufrufbar
+-- 7) Zwei-Faktor-Anmeldung: Wer sie eingerichtet hat, bekommt erst mit dem Code Zugriff.
+--    Alle Regeln laufen über diese drei Funktionen, deshalb gilt es überall, auch an der Oberfläche vorbei.
+create or replace function public.zweiter_faktor_ok() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce(auth.jwt()->>'aal', 'aal1') = 'aal2'
+      or not exists (select 1 from auth.mfa_factors f where f.user_id = auth.uid() and f.status = 'verified');
+$$;
+create or replace function public.is_approved() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from profiles where id = auth.uid() and approved) and public.zweiter_faktor_ok();
+$$;
+create or replace function public.can_edit() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from profiles where id = auth.uid() and approved and role in ('admin','redaktion')) and public.zweiter_faktor_ok();
+$$;
+create or replace function public.is_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from profiles where id = auth.uid() and approved and role = 'admin') and public.zweiter_faktor_ok();
+$$;
+
+drop policy if exists "rechteanfrage stellen" on public.rights_requests;
+create policy "rechteanfrage stellen" on public.rights_requests for insert to authenticated
+  with check (user_id = auth.uid() and status = 'offen' and public.zweiter_faktor_ok());
+
+-- 8) Hilfsfunktionen nicht öffentlich aufrufbar
 do $$ declare f record; begin
   for f in select p.oid::regprocedure as sig from pg_proc p where pronamespace = 'public'::regnamespace and prosecdef and proname <> 'rls_auto_enable' loop
     execute format('revoke execute on function %s from public, anon', f.sig);

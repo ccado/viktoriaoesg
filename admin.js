@@ -192,6 +192,35 @@
     wirePasswort(el('pf'), () => { location.replace(location.pathname); });
   }
 
+  /* Zweiter Schritt der Anmeldung: Code aus der Authenticator-App. Bei mehreren Geräten passt jeder Code */
+  const codeFeld = '<div class="field"><label for="zfCode">6-stelliger Code aus der App</label><input id="zfCode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required /></div><p class="login__err" id="zfErr" role="status"></p>';
+  async function codePruefen(ids) {
+    const code = el('zfCode').value.replace(/\s/g, '');
+    if (!/^\d{6}$/.test(code)) { el('zfErr').textContent = 'Der Code hat 6 Ziffern.'; return false; }
+    el('zfErr').textContent = 'Wird geprüft...';
+    let res;
+    for (const id of ids) { res = await DB.faktorPruefen(id, code); if (res.ok || !res.falsch) break; }
+    if (!res.ok) { el('zfErr').textContent = res.falsch ? 'Der Code stimmt nicht oder ist abgelaufen. Bitte den aktuellen Code eingeben.' : 'Die Prüfung hat nicht geklappt. Bitte gleich noch einmal versuchen.'; el('zfCode').select(); }
+    return res.ok;
+  }
+  function codeScreen(geraete) {
+    return new Promise((fertig) => {
+      document.body.innerHTML = `<div class="login"><form class="login__box" id="zf"><h1>Code eingeben</h1>
+        <p>Öffne die Authenticator-App auf deinem Handy.</p>${codeFeld}
+        <button class="btn" type="submit">Weiter</button>
+        <button class="btn ghost" type="button" id="zfOut">Abmelden</button></form></div>`;
+      el('zfCode').focus();
+      el('zf').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const knopf = el('zf').querySelector('[type=submit]');
+        if (knopf.disabled) return;
+        knopf.disabled = true;
+        if (await codePruefen(geraete.map((g) => g.id))) fertig(); else knopf.disabled = false;
+      });
+      el('zfOut').addEventListener('click', async () => { await DB.signOut(); location.reload(); });
+    });
+  }
+
   function setupScreen(p) {
     document.body.innerHTML = `<div class="login"><div class="login__box">
       <h1>Zugangsverwaltung fehlt</h1>
@@ -388,6 +417,10 @@
     try {
       // Ohne Sitzung liefert die Datenbank leere Listen statt eines Fehlers
       if (!(await DB.angemeldet())) { toast('Du bist nicht mehr angemeldet. Bitte die Seite neu laden und neu anmelden.'); return; }
+      // Zwei-Faktor-Anmeldung inzwischen eingeschaltet: Ohne Code liefert die Datenbank ebenfalls leere Listen
+      const faktor = await DB.zweiFaktor();
+      if (!faktor) return;
+      if (faktor.codeFehlt) { toast('Bitte die Seite neu laden und den Code aus der Authenticator-App eingeben.'); return; }
       const stempelVorher = stempel, standVorher = DB.stand;
       const [liste, inhalt] = await Promise.all([DB.listSubmissions(), DB.peekContent()]);
       const fensterOffen = !el('modal') || !el('modal').hidden;
@@ -565,6 +598,52 @@
         <small>Nichts angehakt bedeutet: zuständig für alles. Mit Auswahl darf die Person nur diese Bereiche bearbeiten, alles andere nur ansehen.</small></div>`;
   }
 
+  let zweiFaktor = { geraete: [], codeFehlt: false };
+  function zweiFaktorKarte() {
+    const g = zweiFaktor.geraete;
+    return `<p><span class="pill ${g.length ? 'angenommen' : 'wartet'}">${g.length ? 'eingeschaltet' : 'ausgeschaltet'}</span></p>
+      ${g.map((x) => `<p style="margin-top:12px">${esc(x.friendly_name || 'Gerät')} <span class="t-sub">seit ${dt(x.created_at)}</span>
+        <button class="btn ghost sm" type="button" data-zfweg="${esc(x.id)}">Entfernen</button></p>`).join('')}
+      ${g.length === 1 ? '<p class="t-sub" style="margin-top:12px">Tipp: Richte ein zweites Gerät ein. Geht das einzige verloren, kommst du sonst nicht mehr allein in deinen Zugang.</p>' : ''}
+      ${g.length < 5 ? `<button class="btn" type="button" id="zfNeu" style="margin-top:14px">${g.length ? 'Weiteres Gerät einrichten' : 'Einrichten'}</button>` : ''}`;
+  }
+  function wireZweiFaktor() {
+    const karte = el('zfKarte');
+    if (!karte) return;
+    const neu = async (text) => {
+      zweiFaktor = (await DB.zweiFaktor()) || zweiFaktor;
+      if (zweiFaktor.codeFehlt) { location.reload(); return; }
+      if (!karte.isConnected) return;
+      karte.innerHTML = zweiFaktorKarte(); wireZweiFaktor(); if (text) toast(text);
+    };
+    karte.querySelectorAll('[data-zfweg]').forEach((b) => b.addEventListener('click', async () => {
+      if (!confirm(zweiFaktor.geraete.length > 1 ? 'Dieses Gerät entfernen?' : 'Zwei-Faktor-Anmeldung ausschalten? Dann reicht wieder das Passwort allein.')) return;
+      b.disabled = true;
+      const res = await DB.faktorWeg(b.dataset.zfweg);
+      await neu(res.ok ? 'Gerät entfernt' : 'Nicht entfernt: ' + res.error);
+    }));
+    const knopf = el('zfNeu');
+    if (knopf) knopf.addEventListener('click', async () => {
+      knopf.disabled = true;
+      const f = await DB.faktorNeu('Gerät vom ' + new Date().toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'medium' }));
+      if (!f.ok) { knopf.disabled = false; toast('Einrichten nicht möglich: ' + f.error); return; }
+      if (!karte.isConnected) return;
+      karte.innerHTML = `<form id="zfForm"><p>1. Scanne den Code mit einer Authenticator-App, zum Beispiel Google Authenticator.</p>
+        <img id="zfQr" alt="QR-Code für die Authenticator-App" width="200" height="200" style="background:#fff;padding:10px;margin:14px 0" />
+        <p class="t-sub">Am Handy ohne zweiten Bildschirm: Diesen Schlüssel in der App eintragen. Niemandem zeigen.<br><b style="overflow-wrap:anywhere">${esc(f.schluessel)}</b></p>
+        <p style="margin:18px 0 10px">2. Gib den Code ein, den die App anzeigt.</p>${codeFeld}
+        <button class="btn" type="submit">Einschalten</button> <button class="btn ghost" type="button" id="zfAb">Abbrechen</button></form>`;
+      el('zfQr').src = f.qr;
+      el('zfAb').addEventListener('click', async () => { await DB.faktorWeg(f.id); neu(); });
+      el('zfForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const b = el('zfForm').querySelector('[type=submit]');
+        if (b.disabled) return;
+        b.disabled = true;
+        if (await codePruefen([f.id])) neu('Zwei-Faktor-Anmeldung ist eingeschaltet'); else b.disabled = false;
+      });
+    });
+  }
   function meineRechte() {
     const p = myProfile || {};
     const meine = requests.filter((r) => r.user_id === p.id);
@@ -576,6 +655,9 @@
       </div>
       <div class="head" style="margin:30px 0 14px"><div><h1 style="font-size:22px">Passwort ändern</h1></div></div>
       <form class="card" id="pwForm" style="padding:24px">${passwortFelder}</form>
+      <div class="head" style="margin:30px 0 14px"><div><h1 style="font-size:22px">Zwei-Faktor-Anmeldung</h1>
+        <p>Zusätzlich zum Passwort fragt die Anmeldung dann nach einem Code aus einer Authenticator-App.</p></div></div>
+      <div class="card" id="zfKarte" style="padding:24px">${zweiFaktorKarte()}</div>
       <div class="head" style="margin:30px 0 14px"><div><h1 style="font-size:22px">Mehr Rechte anfragen</h1>
         <p>Die Anfrage geht an die Admins des Vereins.</p></div></div>
       ${!hasRequests() ? '<div class="card" style="padding:24px"><p>Rechteanfragen sind noch nicht eingerichtet. Dafür einmal <b>supabase-zustaendigkeit.sql</b> im Supabase SQL Editor ausführen.</p></div>' : `
@@ -1326,6 +1408,7 @@
       el('calToday').addEventListener('click', () => { const d = new Date(); calMonth = { y: d.getFullYear(), m: d.getMonth() }; render(); });
     }
 
+    wireZweiFaktor();
     if (el('pwForm')) wirePasswort(el('pwForm'), () => { el('pwForm').reset(); el('pwErr').textContent = ''; toast('Passwort geändert'); });
     const rf = el('reqForm');
     if (rf) rf.addEventListener('submit', async (e) => {
@@ -1447,6 +1530,9 @@
     if (!DB || !DB.configured) { fehlerScreen('Die Verbindung zur Datenbank konnte nicht aufgebaut werden. Bitte Internetverbindung und Werbeblocker prüfen.'); return; }
     const user = await DB.user();
     if (!user) { loginBackend(DB.recovery || DB.linkFehler ? 'Der Link ist abgelaufen oder wurde schon benutzt. Bitte neu anfordern.' : ''); return; }
+    zweiFaktor = await DB.zweiFaktor();
+    if (!zweiFaktor) { fehlerScreen('Deine Anmeldung konnte nicht geprüft werden. Bitte gleich noch einmal versuchen.', true); return; }
+    if (zweiFaktor.codeFehlt) { await codeScreen(zweiFaktor.geraete); zweiFaktor.codeFehlt = false; }
     if (DB.recovery) { passwortScreen(); return; }
     myProfile = await DB.profile();
     if (myProfile && myProfile.setupFehlt) { setupScreen(myProfile); return; }

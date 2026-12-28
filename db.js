@@ -207,6 +207,35 @@
       return error ? { ok: false, error: error.message } : { ok: true };
     },
 
+    /* ----- Zwei-Faktor-Anmeldung (Authenticator-App) ----- */
+    /* Eingerichtete Geräte und ob für diese Anmeldung noch ein Code fehlt. null: nicht prüfbar */
+    async zweiFaktor() {
+      try {
+        const { data, error } = await client.auth.mfa.listFactors();
+        const stufe = await client.auth.mfa.getAuthenticatorAssuranceLevel();
+        if (error || stufe.error) return null;
+        const geraete = data.all.filter((f) => f.factor_type === 'totp' && f.status === 'verified');
+        return { geraete, codeFehlt: geraete.length > 0 && stufe.data.currentLevel !== 'aal2' };
+      } catch (e) { return null; }
+    },
+    async faktorNeu(name) {
+      const { data: alt } = await client.auth.mfa.listFactors();
+      // Abgebrochene Einrichtungen entfernen, sonst sind Name und Platz belegt
+      for (const f of (alt ? alt.all : []).filter((x) => x.status === 'unverified')) await client.auth.mfa.unenroll({ factorId: f.id });
+      const { data, error } = await client.auth.mfa.enroll({ factorType: 'totp', friendlyName: name, issuer: 'OESG Viktoria 08' });
+      return error ? { ok: false, error: error.message } : { ok: true, id: data.id, qr: data.totp.qr_code, schluessel: data.totp.secret };
+    },
+    async faktorPruefen(id, code) {
+      const { error } = await client.auth.mfa.challengeAndVerify({ factorId: id, code });
+      return error ? { ok: false, falsch: error.code === 'mfa_verification_failed', error: error.message } : { ok: true };
+    },
+    async faktorWeg(id) {
+      const { error } = await client.auth.mfa.unenroll({ factorId: id });
+      if (error) return { ok: false, error: error.message };
+      await client.auth.refreshSession(); // Supabase stuft die Sitzung dabei zurück, wenn es das benutzte Gerät war
+      return { ok: true };
+    },
+
     /* ----- Interne Tabellen (Mitglieder, Dokumente, Aufgaben) ----- */
     async rows(table, orderBy) {
       const { data, error } = await client.from(table).select('*').order(orderBy || 'created_at', { ascending: true });

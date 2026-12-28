@@ -161,3 +161,17 @@ select pg_temp.als('authenticated', 2);
 select pg_temp.sende('mehr als 40 Antworten in einer Stunde', 1, false);
 select pg_temp.soll('Versandprotokoll nicht lesbar', 'select 1 from versand_protokoll', -1);
 reset role;
+-- Zwei-Faktor-Anmeldung
+insert into auth.mfa_factors(user_id, status) values ('00000000-0000-4000-8000-000000000002', 'unverified');
+select pg_temp.als('authenticated', 2);
+do $$ begin if not can_edit() then raise 'FEHLER: angefangene Einrichtung sperrt aus'; end if; raise notice 'ok: angefangene Einrichtung sperrt nicht aus'; end $$;
+reset role; update auth.mfa_factors set status = 'verified';
+select pg_temp.als('authenticated', 2);
+do $$ begin if can_edit() or is_approved() or is_admin() then raise 'FEHLER: ohne Code Zugriff'; end if; raise notice 'ok: ohne Code kein Zugriff'; end $$;
+select pg_temp.soll('ohne Code keine Anfragen lesbar', 'select 1 from submissions', 0);
+select pg_temp.soll('ohne Code keine Rechteanfrage', $$insert into rights_requests(user_id, wish_role) values (auth.uid(), 'admin')$$, -1);
+select set_config('request.aal', 'aal2', false);
+select pg_temp.soll('Rechteanfrage nicht selbst genehmigen', $$insert into rights_requests(user_id, wish_role, status) values (auth.uid(), 'admin', 'genehmigt')$$, -1);
+select pg_temp.soll('Rechteanfrage stellen', $$insert into rights_requests(user_id, wish_role) values (auth.uid(), 'admin')$$, 1);
+do $$ begin if not (can_edit() and is_approved()) then raise 'FEHLER: mit Code kein Zugriff'; end if; raise notice 'ok: mit Code Zugriff'; end $$;
+reset role; select set_config('request.aal', '', false);

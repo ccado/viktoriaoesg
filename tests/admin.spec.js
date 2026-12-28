@@ -435,3 +435,54 @@ test('Verlauf: offene Rückmeldung wird beim Öffnen nachgeholt', async ({ page 
   await page.click('[data-sub]');
   await expect(page.locator('.verlauf summary .t-sub')).toHaveText(/^verschickt/);
 });
+const geraet = (id) => ({ id, factor_type: 'totp', friendly_name: 'Handy ' + id, status: 'verified', created_at: '2026-01-01T00:00:00Z' });
+test('Zwei-Faktor: ohne Code wird nichts geladen, falscher Code abgelehnt, zweites Gerät passt', async ({ page }) => {
+  const s = await start(page, { angemeldet: true, faktoren: [geraet('fa'), geraet('fb')], falschesGeraet: 'fa', db: { submissions: [antrag()] } });
+  await page.goto('admin.html');
+  await expect(page.locator('#zfCode')).toBeVisible();
+  expect(s.anfragen.filter((a) => a.pfad.startsWith('/rest/'))).toEqual([]);
+  await page.fill('#zfCode', '000000'); await page.click('#zf [type=submit]');
+  await expect(page.locator('#zfErr')).toContainText('stimmt nicht');
+  await page.fill('#zfCode', '123 456'); await page.click('#zf [type=submit]');
+  await expect(page.locator('.topbar')).toBeVisible();
+});
+test('Zwei-Faktor: neues Passwort erst nach dem Code', async ({ page }) => {
+  const s = await start(page, { angemeldet: 'link', faktoren: [geraet('fa')] }), t = s.token;
+  await page.goto(`admin.html#access_token=${t.access_token}&refresh_token=r&expires_in=3600&expires_at=${t.expires_at}&token_type=bearer&type=recovery`);
+  await expect(page.locator('#zfCode')).toBeVisible();
+  await expect(page.locator('#pw1')).toHaveCount(0);
+  await page.fill('#zfCode', '123456'); await page.click('#zf [type=submit]');
+  await expect(page.locator('#pw1')).toBeVisible();
+});
+test('Zwei-Faktor: einrichten, abbrechen, ausschalten', async ({ page }) => {
+  const s = await start(page, { angemeldet: true });
+  await offen(page, '#meinerechte');
+  await page.click('#zfNeu');
+  await expect(page.locator('#zfQr')).toHaveJSProperty('complete', true);
+  expect(await page.locator('#zfQr').evaluate((i) => i.naturalWidth)).toBeGreaterThan(0);
+  await page.click('#zfAb');
+  await expect(page.locator('#zfNeu')).toBeVisible();
+  expect(s.faktoren).toHaveLength(0);
+  await page.click('#zfNeu'); await page.fill('#zfCode', '123456'); await page.click('#zfForm [type=submit]');
+  await expect(page.locator('#zfKarte')).toContainText('eingeschaltet');
+  expect(s.faktoren[0].status).toBe('verified');
+  page.once('dialog', (d) => d.accept()); await page.click('[data-zfweg]');
+  await expect(page.locator('#zfKarte')).toContainText('ausgeschaltet');
+  expect(s.fehler).toEqual([]);
+});
+test('Zwei-Faktor: am anderen Gerät eingeschaltet, Liste bleibt stehen und Hinweis erscheint', async ({ page }) => {
+  const s = await start(page, { angemeldet: true, db: { submissions: [antrag()] } });
+  await offen(page, '#anfragen');
+  await expect(page.locator('[data-sub]')).toHaveCount(1);
+  s.faktoren.push(geraet('fa')); s.db.submissions = [];
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.locator('#toast')).toContainText('Code aus der Authenticator-App');
+  await expect(page.locator('[data-sub]')).toHaveCount(1);
+});
+test('Zwei-Faktor: benutztes Gerät entfernt, danach wird der Code des anderen verlangt', async ({ page }) => {
+  await start(page, { angemeldet: true, faktoren: [geraet('fa'), geraet('fb')] });
+  await page.goto('admin.html#meinerechte');
+  await page.fill('#zfCode', '123456'); await page.click('#zf [type=submit]');
+  page.once('dialog', (d) => d.accept()); await page.click('[data-zfweg="fa"]');
+  await expect(page.locator('#zf #zfCode')).toBeVisible();
+});
