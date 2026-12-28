@@ -211,20 +211,24 @@
     return d;
   }
 
+  let merker = null;
   const Store = {
     uid,
     defaults: () => clone(DEFAULTS),
+    /* Gespeicherter Rohtext. Ist der Browser-Speicher gesperrt, gilt der Stand im Arbeitsspeicher. */
+    raw() { try { return localStorage.getItem(CKEY) || merker; } catch (e) { return merker; } },
     load() {
       try {
-        const raw = localStorage.getItem(CKEY);
+        const raw = Store.raw();
         return normalize(raw ? deepMerge(clone(DEFAULTS), JSON.parse(raw)) : clone(DEFAULTS));
       } catch (e) { return normalize(clone(DEFAULTS)); }
     },
     save(data) {
-      localStorage.setItem(CKEY, JSON.stringify(data));
+      merker = JSON.stringify(data);
+      try { localStorage.setItem(CKEY, merker); } catch (e) { /* Speicher gesperrt oder voll */ }
       window.dispatchEvent(new CustomEvent('osg:content'));
     },
-    reset() { localStorage.removeItem(CKEY); window.dispatchEvent(new CustomEvent('osg:content')); },
+    reset() { merker = null; try { localStorage.removeItem(CKEY); } catch (e) { /* Speicher gesperrt */ } window.dispatchEvent(new CustomEvent('osg:content')); },
 
     /* Anfragen / Anmeldungen */
     submissions() {
