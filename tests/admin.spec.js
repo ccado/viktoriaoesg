@@ -131,6 +131,11 @@ test('eigener Zugang lässt sich nicht versehentlich sperren, Admin-Rechte nur n
   const s = await start(page, { angemeldet: true, db: { profiles: [profil(), profil({ id: 'zwei', email: 'zwei@test.invalid', role: 'redaktion' })] } });
   await offen(page, '#zugaenge');
   await expect(page.locator(`[data-appr="${ICH.id}"], [data-delp="${ICH.id}"]`)).toHaveCount(0);
+  await page.click(`[data-editp="${ICH.id}"]`); await page.fill('[name=funktion]', 'Kasse'); await page.click('#mSave');
+  await expect(page.locator('#modal')).toBeHidden();
+  expect(s.schreiben('profiles')[0].daten).toMatchObject({ funktion: 'Kasse' });
+  expect(Object.keys(s.schreiben('profiles')[0].daten)).not.toEqual(expect.arrayContaining(['role']));
+  s.anfragen.length = 0;
   page.once('dialog', (d) => d.dismiss()); await page.click('[data-role="zwei"]');
   expect(s.schreiben('profiles')).toEqual([]);
   page.once('dialog', (d) => d.accept()); await page.click('[data-role="zwei"]');
@@ -170,4 +175,55 @@ test('Aufbau: Datei-Upload nur für erlaubte Typen', async ({ page }) => {
   await page.setInputFiles('[data-up=image]', { name: 'x.html', mimeType: 'text/html', buffer: Buffer.from('x') });
   await expect(page.locator('.uprow small')).toContainText('Nur JPG');
   expect(s.anfragen.filter((a) => a.pfad.includes('/storage/'))).toEqual([]);
+});
+test('Einstellungen bei gleichzeitiger Änderung: Eingabe bleibt, fremde Änderung auch', async ({ page }) => {
+  const s = await start(page, { angemeldet: true });
+  await offen(page, '#settings');
+  await page.fill('[name=phone]', '0231 1');
+  s.db.site_content[0].updated_at = '2026-06-01T00:00:00+00:00'; s.db.site_content[0].data.settings.city = 'Fremd';
+  await page.click('#setForm [type=submit]');
+  await expect(page.locator('#toast')).toContainText('Jemand anderes');
+  await expect(page.locator('[name=phone]')).toHaveValue('0231 1');
+  await page.click('#setForm [type=submit]');
+  await expect(page.locator('#toast')).toHaveText('Einstellungen gespeichert');
+  expect(s.db.site_content[0].data.settings).toMatchObject({ phone: '0231 1', city: 'Fremd' });
+});
+test('Kader: fremde Änderung an derselben Mannschaft wird nicht überschrieben', async ({ page }) => {
+  const s = await start(page, { angemeldet: true });
+  await offen(page, '#teams'); await page.click('[data-kader]');
+  s.db.site_content[0].updated_at = '2026-06-01T00:00:00+00:00'; s.db.site_content[0].data.teams[0].roster.push({ nr: '9', name: 'Fremd' });
+  await page.click('#mSave');
+  await expect(page.locator('#toast')).toContainText('neu öffnen');
+  await expect(page.locator('#mSave')).toBeDisabled();
+  expect(s.db.site_content[0].data.teams[0].roster).toHaveLength(2);
+});
+test('voller Browser-Speicher: nacheinander gespeicherte Änderungen bleiben alle erhalten', async ({ page }) => {
+  const s = await start(page, { angemeldet: true });
+  await offen(page, '#faq');
+  await page.evaluate(() => { Storage.prototype.setItem = () => { throw new Error('voll'); }; });
+  for (const q of ['Eins', 'Zwei']) {
+    await page.click('#addBtn'); await page.fill('[name=q]', q); await page.click('#mSave');
+    await expect(page.locator('#modal')).toBeHidden();
+  }
+  expect(s.db.site_content[0].data.faq.map((x) => x.q)).toEqual(['Eins', 'Zwei']);
+});
+test('vorhandene Adresse einer Mannschaft bleibt beim Bearbeiten unverändert', async ({ page }) => {
+  const s = await start(page, { angemeldet: true, inhalt: inhalt({ teams: [{ id: 't', slug: 'F_Junioren', name: 'F', dept: 'Fußball', group: 'Junioren' }] }) });
+  await offen(page, '#teams'); await page.click('[data-edit]'); await page.fill('[name=name]', 'F neu'); await page.click('#mSave');
+  await expect(page.locator('#modal')).toBeHidden();
+  expect(s.db.site_content[0].data.teams[0]).toMatchObject({ slug: 'F_Junioren', name: 'F neu' });
+});
+test('Passwort-Link auf der Startseite führt in den Admin-Bereich', async ({ page }) => {
+  const s = await start(page, { angemeldet: 'link' });
+  await page.goto(`index.html#access_token=${s.token.access_token}&refresh_token=r&expires_in=3600&expires_at=${s.token.expires_at}&token_type=bearer&type=recovery`);
+  await expect(page.locator('#pw1')).toBeVisible();
+});
+test('Handy: Admin ohne Überbreite', async ({ page }) => {
+  await start(page, { angemeldet: true, db: { submissions: [antrag()] } });
+  await page.setViewportSize({ width: 375, height: 700 });
+  await offen(page, '#aufgaben');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  await page.evaluate(() => { location.hash = 'anfragen'; }); await page.click('[data-sub]');
+  const b = await page.locator('#mTake').boundingBox();
+  expect(b.x).toBeGreaterThanOrEqual(0); expect(b.x + b.width).toBeLessThanOrEqual(375);
 });

@@ -43,11 +43,12 @@ test('Karte lädt erst nach Klick', async ({ page }) => {
 });
 test('Inhalte kommen aus der Datenbank, eingeschleuster Code wird nur angezeigt', async ({ page }) => {
   const boese = '<img src=x onerror="window.boese=1">';
-  const s = await start(page, { inhalt: inhalt({ news: [{ id: 'x', slug: 'x', title: boese, category: boese, date: boese, excerpt: boese, body: boese }], partners: [{ id: 'p', name: 'P', url: 'javascript:alert(1)' }], docs: [{ id: 'd', title: 'D', category: 'K', url: ' javascript:alert(1)' }] }) });
+  const s = await start(page, { inhalt: inhalt({ news: [{ id: 'x', slug: 'x', title: boese, category: boese, date: boese, excerpt: boese, body: boese }], partners: [{ id: 'p', name: 'P', url: 'javascript:alert(1)' }], docs: [{ id: 'd', title: 'D', category: 'K', url: ' javascript:alert(1)' }, { id: 'e', title: 'E', category: 'K', url: '\u0001java\tscript:alert(1)' }] }) });
   await page.goto('index.html');
   await expect(page.locator('.news h3')).toHaveText(boese);
   await page.goto('index.html#/dokumente');
-  await expect(page.locator('.doc')).toHaveCount(1);
+  await expect(page.locator('.doc')).toHaveCount(2);
+  await expect(page.locator('a.doc')).toHaveCount(0);
   expect(await page.locator('a[href*="javascript"]').count()).toBe(0);
   expect(await page.evaluate(() => window.boese)).toBeUndefined();
   expect(s.fehler).toEqual([]);
@@ -78,6 +79,14 @@ for (const [name, opt] of Object.entries({
   await expect(page.locator('[name=iban]')).toHaveValue(IBAN);
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('3704');
 });
+for (const x of ['IBAN de89-3704-0044-0532-0130-00', 'AT61 1904 3002 3457 3201'])
+  test(`Antrag: Schreibweise ${x} geht durch`, async ({ page }) => {
+    const s = await start(page);
+    await antrag(page, { iban: x });
+    await page.click('#antragForm [type=submit]');
+    await expect(page.locator('#antragNote')).toContainText('Danke');
+    expect(s.db.submissions[0].payload.IBAN).toMatch(/^(DE89370400440532013000|AT611904300234573201)$/);
+  });
 test('Antrag: vollständig, IBAN ohne Leerzeichen', async ({ page }) => {
   const s = await start(page);
   await antrag(page);
