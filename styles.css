@@ -269,7 +269,7 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; line-height: .98; le
   border-right: 1px solid color-mix(in srgb, var(--brand-ink) 22%, transparent);
 }
 .stat b { font-family: var(--display); font-weight: 700; font-size: clamp(42px, 5.4vw, 72px); line-height: .9; display: block; }
-.stat span { display: block; margin-top: 8px; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; opacity: .86; font-family: var(--display); font-weight: 500; }
+.stat span { display: block; margin-top: 8px; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; opacity: 1; font-family: var(--display); font-weight: 500; }
 
 /* ===== Abteilungen ==================================================*/
 .dept-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
@@ -585,3 +585,4 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px soli
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+.panel:not(.light) .muted { color: rgba(255,255,255,.75); }
