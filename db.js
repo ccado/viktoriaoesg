@@ -3,6 +3,8 @@
 (function () {
   const cfg = window.OSG_SUPABASE || {};
   const configured = !!(cfg.url && cfg.anonKey && window.supabase);
+  /* Backend ist eingetragen, die Bibliothek wurde aber nicht geladen (Ausfall, Werbeblocker) */
+  const ausgefallen = /^https:\/\//.test(cfg.url || '') && !!cfg.anonKey && !window.supabase;
   let client = null;
   if (configured) {
     client = window.supabase.createClient(cfg.url, cfg.anonKey, {
@@ -12,6 +14,7 @@
 
   const DB = {
     configured,
+    ausgefallen,
     client,
     bucket: cfg.bucket || 'medien',
     features: { scope: false, requests: false, intern: false },
@@ -29,12 +32,16 @@
     },
 
     /* ----- Inhalte ----- */
-    async fetchContent() {
-      if (!configured) return null;
-      const { data, error } = await client.from('site_content').select('data').eq('id', 1).single();
-      if (error) { console.warn('Inhalte konnten nicht geladen werden:', error.message); return null; }
-      return data && data.data && Object.keys(data.data).length ? data.data : null;
+    /* Unterscheidet "nicht ladbar" (ok: false) von "noch leer" (ok: true, content: null) */
+    async loadContent() {
+      if (!configured) return { ok: true, content: null };
+      try {
+        const { data, error } = await client.from('site_content').select('data').eq('id', 1).maybeSingle();
+        if (error) { console.warn('Inhalte konnten nicht geladen werden:', error.message); return { ok: false, error: error.message }; }
+        return { ok: true, content: data && data.data && Object.keys(data.data).length ? data.data : null };
+      } catch (e) { return { ok: false, error: String(e && e.message || e) }; }
     },
+    async fetchContent() { return (await DB.loadContent()).content || null; },
     async saveContent(content) {
       if (!configured) return { ok: true, local: true };
       const { error } = await client.from('site_content')

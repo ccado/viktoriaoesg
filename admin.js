@@ -206,6 +206,18 @@
     el('sOut').addEventListener('click', async () => { await window.OSGDB.signOut(); location.reload(); });
   }
 
+  function fehlerScreen(text, mitAbmelden) {
+    document.body.innerHTML = `<div class="login"><div class="login__box">
+      <h1>Gerade nicht verfügbar</h1>
+      <p>${esc(text)}</p>
+      <p class="t-sub">Es wurde nichts geändert.</p>
+      <button class="btn" type="button" id="fReload">Neu laden</button>
+      ${mitAbmelden ? '<button class="btn ghost" type="button" id="fOut">Abmelden</button>' : ''}
+    </div></div>`;
+    el('fReload').addEventListener('click', () => location.reload());
+    if (mitAbmelden) el('fOut').addEventListener('click', async () => { await window.OSGDB.signOut(); location.reload(); });
+  }
+
   function pendingScreen(p) {
     document.body.innerHTML = `<div class="login"><div class="login__box">
       <h1>Warten auf Freischaltung</h1>
@@ -1285,6 +1297,7 @@
   window.addEventListener('hashchange', () => { const v = location.hash.replace('#', ''); if (v && v !== view) { view = v; render(); } });
   async function boot() {
     const DB = window.OSGDB;
+    if (DB && DB.ausgefallen) { fehlerScreen('Die Verbindung zur Datenbank konnte nicht aufgebaut werden. Bitte Internetverbindung und Werbeblocker prüfen.'); return; }
     if (DB && DB.configured) {
       const user = await DB.user();
       if (!user) { loginBackend('login'); return; }
@@ -1300,9 +1313,10 @@
         internRows.internal_docs = (await DB.rows('internal_docs', 'created_at')) || [];
         internRows.tasks = (await DB.rows('tasks', 'due_date')) || [];
       }
-      const remote = await DB.fetchContent();
-      if (remote) { S.save(remote); C = S.load(); }
-      else { await DB.saveContent(C); }
+      const geladen = await DB.loadContent();
+      if (!geladen.ok) { fehlerScreen('Die Inhalte konnten nicht geladen werden. Bitte gleich noch einmal versuchen.', true); return; }
+      if (geladen.content) S.save(geladen.content); else S.reset();
+      C = S.load();
       const list = await DB.listSubmissions();
       if (list) subs = list;
     } else if (!isAuthed()) { login(); return; }
