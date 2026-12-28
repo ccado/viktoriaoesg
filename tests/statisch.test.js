@@ -40,6 +40,7 @@ test('ausgelieferte Supabase-Bibliothek ist unverändert', () => {
   assert.ok(lies(`vendor/supabase-${version}.js`) === lies('node_modules/@supabase/supabase-js/dist/umd/supabase.js'), 'Datei weicht vom Original ab');
 });
 test('Vorschau beim Teilen, Fehlerseite und Domain passen zusammen', () => {
+  assert.ok(lies('index.html').includes('/vorschau.png') && fs.existsSync(path.join(w, 'vorschau.png')));
   const domain = 'https://' + lies('CNAME').trim();
   for (const f of ['index.html', 'robots.txt', 'sitemap.xml']) {
     const adressen = [...lies(f).matchAll(/https:\/\/(?:www\.)?oesg08[^/"<\s]*/g)].map((m) => m[0]);
