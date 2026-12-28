@@ -244,3 +244,20 @@ test('hochgeladene Dateien bekommen eine nicht erratbare Adresse', async ({ page
   await expect(page.locator('.uprow small')).toHaveText('Hochgeladen');
   expect(s.anfragen.find((a) => a.pfad.includes('/storage/')).pfad).toMatch(/\/[0-9a-f]{8}-[0-9a-f-]{27}-bild-1\.png$/);
 });
+test('Passwort vergessen: Doppelklick schickt eine Mail, zu häufiges Anfordern wird erklärt', async ({ page }) => {
+  let zuOft = false;
+  const s = await start(page, { antwort: async ({ pfad, methode }) => {
+    if (!pfad.endsWith('/recover') || methode !== 'POST') return;
+    await new Promise((r) => setTimeout(r, 200));
+    if (zuOft) return { status: 429, body: { code: 429, error_code: 'over_email_send_rate_limit', msg: 'x' } };
+  } });
+  const mails = () => s.anfragen.filter((a) => a.pfad.endsWith('/recover')).length;
+  await page.goto('admin.html'); await page.fill('#mail', 'a@test.invalid');
+  await page.dblclick('#forgot');
+  await expect(page.locator('#lerr')).toContainText('unterwegs');
+  await expect(page.locator('#forgot')).toBeDisabled();
+  expect(mails()).toBe(1);
+  zuOft = true;
+  await page.reload(); await page.fill('#mail', 'a@test.invalid'); await page.click('#forgot');
+  await expect(page.locator('#lerr')).toContainText('gerade schon');
+});

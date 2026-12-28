@@ -159,3 +159,4 @@ td.actions button{margin-left:6px}
 @media (max-width:760px){.head>div{flex-wrap:wrap}}
 .modal{grid-template-columns:minmax(0,1fr)}
 .detail dd{overflow-wrap:anywhere}
+.btn:disabled{opacity:.55;cursor:default}
