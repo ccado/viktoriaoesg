@@ -197,6 +197,7 @@
       const { error } = await client.auth.signInWithPassword({ email, password });
       return error ? { ok: false, error: error.message } : { ok: true };
     },
+    async angemeldet() { const { data } = await client.auth.getSession(); return !!(data && data.session); },
     async signOut() { await client.auth.signOut(); },
     async user() {
       const { data } = await client.auth.getUser();
