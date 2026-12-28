@@ -106,22 +106,26 @@
 
     /* ----- Antworten ----- */
     async listAntworten(anfrageId) {
-      const { data, error } = await client.from('antworten').select('id,created_at,von,betreff,nachricht').eq('submission_id', anfrageId).order('created_at', { ascending: false });
+      const { data, error } = await client.from('antworten').select('id,created_at,von,betreff,nachricht,status').eq('submission_id', anfrageId).order('created_at', { ascending: false });
       return error ? [] : data;
     },
-    /* Verschickt über die Datenbank und wartet auf die Rückmeldung des Maildienstes */
+    /* Verschickt über die Datenbank und wartet auf die Rückmeldung des Maildienstes.
+       "unklar" heißt: Die Mail kann angekommen sein, ein zweiter Versuch wäre womöglich doppelt. */
     async sendeAntwort(anfrageId, betreff, nachricht) {
+      const unklar = { ok: false, unklar: true, error: 'Es ist unklar, ob die Mail rausging. Bitte vor einem neuen Versuch im Vereinspostfach nachsehen, ob die Kopie da ist.' };
       try {
         const { data: id, error } = await client.rpc('antwort_senden', { anfrage: anfrageId, betreff, nachricht });
-        if (error) return { ok: false, error: error.message };
-        for (let i = 0; i < 12; i++) {
+        // Nur Fehler aus der Datenbank selbst haben einen Code, dann wurde sicher nichts verschickt
+        if (error) return /^([0-9A-Z]{5}|PGRST\d+)$/.test(error.code || '') ? { ok: false, error: error.message } : unklar;
+        for (let i = 0; i < 14; i++) {
           await new Promise((r) => setTimeout(r, 1000));
           const st = await client.rpc('antwort_status', { antwort: id });
           if (st.data === 'verschickt') return { ok: true };
-          if (st.data === 'fehler') return { ok: false, error: 'Der Maildienst hat die Mail abgelehnt' };
+          if (st.data === 'fehler') return { ok: false, error: 'Der Maildienst hat die Mail abgelehnt.' };
+          if (st.data === 'unklar') return unklar;
         }
-        return { ok: true, unklar: true };
-      } catch (e) { return { ok: false, unklar: true, error: 'Die Verbindung ist abgebrochen. Bitte vor einem neuen Versuch im Postfach nachsehen, ob die Kopie angekommen ist.' }; }
+        return unklar;
+      } catch (e) { return unklar; }
     },
 
     /* ----- Zugänge ----- */

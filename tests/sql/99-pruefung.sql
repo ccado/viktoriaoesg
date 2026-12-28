@@ -137,3 +137,27 @@ do $$ declare b jsonb; begin
   if b->'to' <> '["boxer@test.example"]' or b->'bcc' <> '["info@oesg08.de"]' or b->>'html' like '%<b>x%' then raise 'Antwortmail falsch: %', b; end if;
   raise notice 'ok: Antwort geht an die Person, Kopie an den Verein, Text maskiert';
 end $$;
+-- Empfänger nicht austauschbar, Ergebnis dauerhaft, Limit auch nach dem Löschen
+select pg_temp.als('authenticated', 2);
+select pg_temp.soll('E-Mail-Adresse einer Anfrage nicht änderbar', $$update submissions set email = 'fremd@test.example'$$, -1);
+select pg_temp.soll('Status weiter änderbar', $$update submissions set status = 'erledigt'$$, 1);
+do $$ begin if antwort_status((select id from antworten)) <> 'offen' then raise 'offen'; end if; end $$;
+reset role;
+insert into net._http_response select auftrag, 422, null from antworten;
+select pg_temp.als('authenticated', 2);
+do $$ begin if antwort_status((select id from antworten)) <> 'fehler' then raise 'fehler'; end if; end $$;
+reset role; truncate net._http_response;
+select pg_temp.als('authenticated', 2);
+do $$ begin if antwort_status((select id from antworten)) <> 'fehler' then raise 'nicht dauerhaft'; end if; raise notice 'ok: Versandergebnis bleibt gespeichert'; end $$;
+select pg_temp.sende('neuer Versuch nach Ablehnung', 1, true);
+reset role;
+insert into net._http_response select auftrag, null, 'timeout' from antworten where status = 'offen';
+select pg_temp.als('authenticated', 2);
+do $$ begin if antwort_status((select id from antworten where status = 'offen')) <> 'unklar' then raise 'unklar'; end if; raise notice 'ok: Zeitüberschreitung gilt als unklar'; end $$;
+reset role;
+insert into versand_protokoll select now() from generate_series(1, 40);
+delete from antworten;
+select pg_temp.als('authenticated', 2);
+select pg_temp.sende('mehr als 40 Antworten in einer Stunde', 1, false);
+select pg_temp.soll('Versandprotokoll nicht lesbar', 'select 1 from versand_protokoll', -1);
+reset role;

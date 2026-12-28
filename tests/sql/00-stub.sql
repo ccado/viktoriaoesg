@@ -7,8 +7,8 @@ create function auth.uid() returns uuid language sql stable as $$ select nullif(
 create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
 create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text,name text,owner_id text default auth.uid()::text);
 alter table storage.objects enable row level security;
-create table net.sent(body jsonb);
-create function net.http_post(url text, headers jsonb, body jsonb) returns bigint language sql security definer as $$ insert into net.sent values(body); select 1::bigint $$;
+create table net.sent(body jsonb); create sequence net.nr;
+create function net.http_post(url text, headers jsonb, body jsonb, timeout_milliseconds int default 5000) returns bigint language sql security definer as $$ insert into net.sent values(body); select nextval('net.nr') $$;
 grant usage on schema public,auth,storage,net to anon,authenticated;
 grant all on storage.objects to anon,authenticated;
 alter default privileges in schema public grant all on tables to anon,authenticated;

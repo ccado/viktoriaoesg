@@ -44,7 +44,7 @@ async function start(page, opt = {}) {
     if (url.pathname.startsWith('/auth/')) return json(200, {});
     const name = url.pathname.split('/').pop(), t = db[name];
     if (url.pathname.includes('/rpc/antwort_senden')) {
-      db.antworten.push({ id: 'aw' + db.antworten.length, submission_id: daten.anfrage, created_at: '2026-12-02T10:00:00Z', von: ICH.email, betreff: daten.betreff, nachricht: daten.nachricht });
+      db.antworten.push({ id: 'aw' + db.antworten.length, submission_id: daten.anfrage, created_at: '2026-12-02T10:00:00Z', von: ICH.email, betreff: daten.betreff, nachricht: daten.nachricht, status: opt.mailstatus || 'verschickt' });
       return json(200, 'aw' + (db.antworten.length - 1));
     }
     if (url.pathname.includes('/rpc/antwort_status')) return json(200, opt.mailstatus || 'verschickt');

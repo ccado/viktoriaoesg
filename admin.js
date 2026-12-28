@@ -1104,7 +1104,7 @@
     if (DB.features.antworten) DB.listAntworten(id).then((liste) => {
       const box = el('modal').querySelector('[data-verlauf="' + CSS.escape(id) + '"]');
       if (box && liste.length) box.innerHTML = '<h4 class="group-title" style="margin:20px 0 10px">Bisherige Antworten</h4>' + liste.map((x) =>
-        `<details class="verlauf"><summary>${dtt(x.created_at)} · ${esc(x.betreff)}<span class="t-sub">${esc(x.von || '')}</span></summary><p>${esc(x.nachricht)}</p></details>`).join('');
+        `<details class="verlauf"><summary>${dtt(x.created_at)} · ${esc(x.betreff)}<span class="t-sub">${x.status === 'verschickt' ? 'verschickt' : x.status === 'fehler' ? 'NICHT verschickt, vom Maildienst abgelehnt' : 'Versand nicht bestätigt'} · ${esc(x.von || '')}</span></summary><p>${esc(x.nachricht)}</p></details>`).join('');
     });
     el('mMail').addEventListener('click', () => antwort(s, s.status));
     if (el('mTake')) el('mTake').addEventListener('click', () => anfragenAendern(async () => {
@@ -1200,9 +1200,9 @@
       const res = await DB.sendeAntwort(s.id, el('aSub').value, el('aText').value);
       // Das Fenster kann inzwischen geschlossen sein
       if (document.body.contains(knopf)) {
-        if (res.ok) closeModal(); else { knopf.disabled = !!res.unklar; knopf.textContent = 'Jetzt senden'; }
+        if (res.ok) closeModal(); else { knopf.disabled = !!res.unklar; knopf.textContent = res.unklar ? 'Versand unklar' : 'Jetzt senden'; }
       }
-      toast(!res.ok ? 'Nicht gesendet: ' + res.error : res.unklar ? 'Die Mail ist unterwegs, die Bestätigung des Maildienstes steht noch aus.' : 'Mail an ' + s.name + ' verschickt');
+      toast(res.ok ? 'Mail an ' + s.name + ' verschickt' : res.unklar ? res.error : 'Nicht gesendet: ' + res.error);
     });
     el('aOpen').addEventListener('click', () => {
       if (!/^[^\s@<>"?&]+@[^\s@<>"?&]+$/.test(String(s.email || ''))) { toast('Die E-Mail-Adresse ist ungültig'); return; }

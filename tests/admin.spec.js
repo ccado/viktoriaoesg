@@ -408,3 +408,24 @@ test('Abgleich: abgelaufene Anmeldung leert die Liste nicht', async ({ page }) =
   await expect(page.locator('#toast')).toContainText('nicht mehr angemeldet');
   await expect(page.locator('#content tbody tr')).toHaveCount(1);
 });
+for (const [name, antwort] of Object.entries({ 'Verbindungsabbruch': 'abbruch', 'Zeitüberschreitung': { status: 504, body: { message: 'gateway timeout' } } }))
+  test(`Antwort senden, ${name}: kein zweiter Versand, Hinweis auf das Postfach`, async ({ page }) => {
+    await start(page, { angemeldet: true, db: { submissions: [antrag()] }, antwort: ({ pfad }) => pfad.endsWith('/antwort_senden') && antwort });
+    await offen(page, '#anfragen');
+    await page.click('[data-st=angenommen]'); await page.fill('#aText', 'Hallo');
+    page.once('dialog', (d) => d.accept()); await page.click('#aSend');
+    await expect(page.locator('#toast')).toContainText('unklar');
+    await expect(page.locator('#aSend')).toBeDisabled();
+    await expect(page.locator('#aText')).toHaveValue('Hallo');
+  });
+test('Antwort senden: Ablehnung der Datenbank wird genannt, im Verlauf steht der Zustand', async ({ page }) => {
+  await start(page, { angemeldet: true, db: { submissions: [antrag()], antworten: [{ id: 'x', submission_id: 's1', created_at: '2026-12-01T10:00:00Z', betreff: 'Alt', nachricht: 'x', status: 'fehler' }] },
+    antwort: ({ pfad }) => pfad.endsWith('/antwort_senden') && { status: 400, body: { code: 'P0001', message: 'Keine Berechtigung' } } });
+  await offen(page, '#anfragen');
+  await page.click('[data-sub]');
+  await expect(page.locator('.verlauf')).toContainText('NICHT verschickt');
+  await page.click('#mMail'); await page.fill('#aText', 'Hallo');
+  page.once('dialog', (d) => d.accept()); await page.click('#aSend');
+  await expect(page.locator('#toast')).toHaveText('Nicht gesendet: Keine Berechtigung');
+  await expect(page.locator('#aSend')).toBeEnabled();
+});
