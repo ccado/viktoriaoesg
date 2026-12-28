@@ -202,7 +202,7 @@
       if (file.size > 10 * 1024 * 1024) return { ok: false, error: 'Datei ist größer als 10 MB' };
       const eimer = bucket || DB.bucket;
       const safe = String(file.name).toLowerCase().replace(/[^a-z0-9.\-_]/g, '-');
-      const path = (folder || 'allgemein') + '/' + Date.now() + '-' + safe;
+      const path = (folder || 'allgemein') + '/' + crypto.randomUUID() + '-' + safe;
       const { error } = await client.storage.from(eimer).upload(path, file, { cacheControl: '3600', upsert: false });
       if (error) return { ok: false, error: error.message };
       if (eimer === 'intern') {

@@ -2,6 +2,12 @@
 -- Voraussetzung: Konto bei resend.com (kostenlos) und ein API-Key.
 -- Danach die zwei Platzhalter unten ersetzen und das Skript im Supabase
 -- SQL Editor ausführen.
+-- Schutz: Auf einer fertig eingerichteten Datenbank würde dieses Skript neuere Regeln überschreiben
+do $$ begin
+  if to_regprocedure('public.anfrage_sichtbar(text, text)') is not null then
+    raise exception 'Schon eingerichtet. Dieses Skript nur bei einer neuen Datenbank ausführen.';
+  end if;
+end $$;
 
 -- 1) Erweiterung für HTTP-Aufrufe aus der Datenbank
 create extension if not exists pg_net with schema extensions;
