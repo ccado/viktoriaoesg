@@ -586,3 +586,4 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px soli
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
 .panel:not(.light) .muted { color: rgba(255,255,255,.75); }
+.contact .kicker, .contact .cline a { color: #ff7a80; }

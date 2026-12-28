@@ -864,6 +864,15 @@
     });
   }
 
+  /* Menü auf dem Handy */
+  const mm = document.getElementById('mobileMenu');
+  const burger = document.getElementById('burger');
+  const menue = (auf) => { mm.classList.toggle('open', auf); burger.setAttribute('aria-expanded', String(auf)); };
+  burger.addEventListener('click', () => { menue(true); document.getElementById('closeMenu').focus(); });
+  document.getElementById('closeMenu').addEventListener('click', () => { menue(false); burger.focus(); });
+  mm.addEventListener('click', (e) => { if (e.target.tagName === 'A') menue(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && mm.classList.contains('open')) { menue(false); burger.focus(); } });
+
   window.addEventListener('hashchange', render);
   window.addEventListener('osg:content', () => {
     const f = document.querySelector('#app form');
