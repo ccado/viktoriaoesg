@@ -43,6 +43,7 @@ export function wireZweiFaktor() {
   if (!karte) return;
   const neu = async (text) => {
     app.zweiFaktor = (await DB.zweiFaktor()) || app.zweiFaktor;
+    if (app.zweiFaktor.codeFehlt) { location.reload(); return; }
     if (!karte.isConnected) return;
     karte.innerHTML = zweiFaktorKarte(); wireZweiFaktor(); if (text) toast(text);
   };

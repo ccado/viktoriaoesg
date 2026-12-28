@@ -231,7 +231,9 @@
     },
     async faktorWeg(id) {
       const { error } = await client.auth.mfa.unenroll({ factorId: id });
-      return error ? { ok: false, error: error.message } : { ok: true };
+      if (error) return { ok: false, error: error.message };
+      await client.auth.refreshSession(); // Supabase stuft die Sitzung dabei zurück, wenn es das benutzte Gerät war
+      return { ok: true };
     },
 
     /* ----- Interne Tabellen (Mitglieder, Dokumente, Aufgaben) ----- */
