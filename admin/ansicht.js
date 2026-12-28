@@ -18,7 +18,7 @@ const NAV = [
   ['zugaenge', 'Zugänge'], ['meinerechte', 'Meine Rechte'], ['settings', 'Einstellungen']
 ];
 
-  export function shell() {
+export function shell() {
   document.body.innerHTML = `<div class="layout">
     <aside class="side">
       <div class="side__brand"><b>ÖSG Viktoria 08</b><span>Verwaltung</span></div>
@@ -55,7 +55,7 @@ export function nav() {
   el('nav').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { app.view = b.dataset.v; location.hash = app.view; render(); }));
 }
 
-  function dashboard() {
+function dashboard() {
   const open = app.anfragen.filter((s) => s.status === 'neu');
   return `<div class="head"><div><h1>Dashboard</h1><p>Willkommen im Verwaltungsbereich der ÖSG Viktoria 08 e.V. Dortmund.</p></div></div>
   <div class="tiles">
