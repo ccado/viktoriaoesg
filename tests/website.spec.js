@@ -162,3 +162,8 @@ test('Datenbank nicht erreichbar: mitgelieferte Inhalte bleiben sichtbar', async
   await expect(page.locator('#app h1')).toBeVisible();
   expect(s.fehler).toEqual([]);
 });
+test('Einladungslink auf der Website führt in den Admin-Bereich', async ({ page }) => {
+  await start(page);
+  await page.goto('index.html#access_token=x&refresh_token=r&token_type=bearer&type=invite');
+  await expect(page).toHaveURL(/admin\.html/);
+});

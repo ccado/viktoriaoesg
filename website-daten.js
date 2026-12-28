@@ -3,7 +3,7 @@
 (function () {
   /* Landet ein Link aus einer Anmelde-Mail auf der Website, in den Admin-Bereich weiterleiten */
   const anhang = new URLSearchParams(location.hash.slice(1));
-  if ((anhang.get('type') === 'recovery' && anhang.has('access_token')) || anhang.has('error_code') || anhang.has('error_description')) {
+  if (anhang.has('access_token') || anhang.has('error_code') || anhang.has('error_description')) {
     location.replace('admin.html' + location.hash); return;
   }
 

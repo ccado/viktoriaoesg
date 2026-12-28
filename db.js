@@ -46,6 +46,7 @@
         return { ok: true, content: data.data && Object.keys(data.data).length ? data.data : null };
       } catch (e) { return { ok: false, error: String(e && e.message || e) }; }
     },
+    async fetchContent() { return (await DB.loadContent()).content || null; },
     /* Speichert nur, wenn seit dem Laden niemand anders gespeichert hat */
     async saveContent(content) {
       if (!DB.stand) return { ok: false, error: 'Bitte die Seite neu laden' };
