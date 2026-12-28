@@ -96,15 +96,16 @@ test('Antrag als Mitglied übernehmen, nur einmal möglich', async ({ page }) =>
   expect(s.db.members).toHaveLength(1);
   expect(s.db.members[0]).toMatchObject({ dept: 'boxen', first_name: 'Neu', birthdate: '2000-01-01' });
   expect(s.db.submissions[0]).toMatchObject({ status: 'angenommen', member_id: 'neu-1' });
-  await page.click('[data-sub]');
+  await expect(page.locator('#aText')).toHaveValue(/herzlich willkommen/);
+  await page.click('#mCancel'); await page.click('[data-sub]');
   await expect(page.locator('#mTake')).toHaveCount(0);
 });
 test('Nur-Lesen-Zugang hat keine Knöpfe zum Ändern', async ({ page }) => {
   await start(page, { angemeldet: true, profil: { role: 'lesen' }, db: { submissions: [antrag()] } });
   await offen(page, '#anfragen');
-  await expect(page.locator('#clearDone, [data-acc], [data-rej], #importBtn')).toHaveCount(0);
+  await expect(page.locator('#clearDone, [data-st], #importBtn')).toHaveCount(0);
   await page.click('[data-sub]');
-  await expect(page.locator('#mAcc, #mRej, #mTake')).toHaveCount(0);
+  await expect(page.locator('#modal [data-st], #mTake')).toHaveCount(0);
 });
 test('Bearbeitete löschen fragt nach und lässt neue Anfragen stehen', async ({ page }) => {
   const s = await start(page, { angemeldet: true, db: { submissions: [antrag(), antrag({ id: 's2', status: 'abgelehnt' })] } });
@@ -259,5 +260,35 @@ test('Passwort vergessen: Doppelklick schickt eine Mail, zu häufiges Anfordern 
   expect(mails()).toBe(1);
   zuOft = true;
   await page.reload(); await page.fill('#mail', 'a@test.invalid'); await page.click('#forgot');
-  await expect(page.locator('#lerr')).toContainText('gerade schon');
+  await expect(page.locator('#lerr')).toContainText('Gerade schon');
+});
+test('Anfragen: passende Knöpfe, Erledigte unten, wieder öffnen möglich', async ({ page }) => {
+  const s = await start(page, { angemeldet: true, db: { submissions: [antrag({ id: 'p', type: 'Probetraining', payload: null, name: 'Pia Probe' }), antrag()] } });
+  await offen(page, '#anfragen');
+  const zeile = (n) => page.locator('#content tr', { hasText: n });
+  await expect(zeile('Pia Probe').locator('[data-st]')).toHaveText(['Erledigt']);
+  await expect(zeile('Neu Person').locator('[data-st]')).toHaveText(['Annehmen', 'Ablehnen']);
+  await zeile('Pia Probe').locator('[data-st=erledigt]').dblclick();
+  await expect(page.locator('#aText')).toHaveValue(/Hallo Pia Probe,[\s\S]*Probetraining \(Boxen\)[\s\S]*Termin: \[eintragen\]/);
+  await expect(page.locator('#modal')).toContainText('nur dann eine Nachricht, wenn du diese Mail abschickst');
+  expect(s.schreiben('submissions')).toHaveLength(1);
+  await page.click('#mCancel');
+  await expect(page.locator('#content tbody tr').last()).toContainText('Pia Probe');
+  await expect(zeile('Pia Probe').locator('[data-st]')).toHaveText(['Wieder öffnen']);
+  await zeile('Pia Probe').locator('[data-st]').click();
+  await expect(zeile('Pia Probe').locator('.pill')).toHaveText('neu');
+  await expect(page.locator('#modal')).toBeHidden();
+});
+test('Antwort: Platzhalter müssen ergänzt sein, Text landet vollständig im Mailprogramm', async ({ page }) => {
+  await start(page, { angemeldet: true, db: { submissions: [antrag()] } });
+  await offen(page, '#anfragen');
+  await page.click('[data-st=abgelehnt]');
+  await page.click('#aOpen');
+  await expect(page.locator('#toast')).toContainText('eckigen Klammern');
+  await page.fill('#aText', 'Hallo & tschüss\nZeile 2?');
+  // Die Adresse abfangen, im Test gibt es kein Mailprogramm
+  await page.evaluate(() => navigation.addEventListener('navigate', (e) => { window.ziel = e.destination.url; }));
+  await page.click('#aOpen');
+  await expect.poll(() => page.evaluate(() => window.ziel || '')).toContain('mailto:neu@test.invalid?subject=Dein%20Mitgliedsantrag');
+  expect(await page.evaluate(() => window.ziel)).toContain('body=Hallo%20%26%20tsch%C3%BCss%0D%0AZeile%202%3F');
 });
