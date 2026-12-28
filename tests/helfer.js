@@ -17,13 +17,14 @@ async function start(page, opt = {}) {
     submissions: [], antworten: [], members: [], internal_docs: [], tasks: [], invites: [], rights_requests: [], profiles: [profil(opt.profil)],
     ...opt.db
   };
-  const s = { db, anfragen: [], extern: new Set(), fehler: [], opt };
+  const s = { db, anfragen: [], extern: new Set(), fehler: [], opt, faktoren: opt.faktoren || [] };
+  const b = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const exp = Math.floor(Date.now() / 1000) + 3600;
+  const jwt = (aal) => `${b({ alg: 'HS256', typ: 'JWT' })}.${b({ sub: ICH.id, exp, role: 'authenticated', aal, amr: [] })}.c2ln`;
   page.on('pageerror', (e) => s.fehler.push(String(e)));
   page.on('console', (m) => { if (/Content Security Policy/i.test(m.text())) s.fehler.push(m.text()); });
   if (opt.angemeldet) {
-    const b = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
-    const exp = Math.floor(Date.now() / 1000) + 3600;
-    const token = { access_token: `${b({ alg: 'HS256', typ: 'JWT' })}.${b({ sub: ICH.id, exp, role: 'authenticated' })}.c2ln`, refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: exp, user: ICH };
+    const token = { access_token: jwt('aal1'), refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: exp, user: ICH };
     s.token = token;
     if (opt.angemeldet !== 'link') await page.addInitScript((t) => localStorage.setItem('sb-eymttzjeyqlqrujxzpth-auth-token', JSON.stringify(t)), token);
   }
@@ -40,6 +41,16 @@ async function start(page, opt = {}) {
     const daten = req.postData() && /json/.test(req.headers()['content-type'] || '') ? req.postDataJSON() : null;
     s.anfragen.push({ methode: req.method(), pfad: url.pathname, suche: url.search, daten });
     if (opt.antwort) { const a = await opt.antwort({ methode: req.method(), pfad: url.pathname, daten, s }); if (a) return a === 'abbruch' ? route.abort() : json(a.status, a.body); }
+    if (opt.angemeldet && url.pathname.startsWith('/auth/v1/factors')) {
+      const [, , , , id, was] = url.pathname.split('/'), f = s.faktoren.find((x) => x.id === id);
+      if (!id) { const n = { id: 'f' + (s.faktoren.length + 1), factor_type: 'totp', friendly_name: daten.friendly_name, status: 'unverified', created_at: '2026-01-01T00:00:00Z' }; s.faktoren.push(n); return json(200, { ...n, type: 'totp', totp: { qr_code: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"/>', secret: 'TESTSCHLUESSEL', uri: 'otpauth://x' } }); }
+      if (req.method() === 'DELETE') { s.faktoren.splice(s.faktoren.indexOf(f), 1); return json(200, { id }); }
+      if (was === 'challenge') return json(200, { id: 'c1', type: 'totp', expires_at: 9999999999 });
+      if (daten.code !== '123456' || id === opt.falschesGeraet) return json(422, { code: 'mfa_verification_failed', error_code: 'mfa_verification_failed', msg: 'Invalid TOTP code entered' });
+      f.status = 'verified';
+      return json(200, { ...s.token, access_token: jwt('aal2'), user: { ...ICH, factors: s.faktoren } });
+    }
+    if (opt.angemeldet && url.pathname.startsWith('/auth/v1/user')) return json(200, { ...ICH, factors: s.faktoren });
     if (url.pathname.startsWith('/auth/v1/user')) return opt.angemeldet ? json(200, ICH) : json(401, { message: 'x' });
     if (url.pathname.startsWith('/auth/')) return json(200, {});
     const name = url.pathname.split('/').pop(), t = db[name];
