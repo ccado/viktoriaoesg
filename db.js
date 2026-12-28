@@ -107,7 +107,10 @@
     /* ----- Antworten ----- */
     async listAntworten(anfrageId) {
       const { data, error } = await client.from('antworten').select('id,created_at,von,betreff,nachricht,status').eq('submission_id', anfrageId).order('created_at', { ascending: false });
-      return error ? [] : data;
+      if (error) return [];
+      // Offene Rückmeldungen nachholen, die Datenbank hält sie nur einige Stunden vor
+      await Promise.all(data.filter((x) => x.status === 'offen').map(async (x) => { const st = await client.rpc('antwort_status', { antwort: x.id }); if (st.data) x.status = st.data; }));
+      return data;
     },
     /* Verschickt über die Datenbank und wartet auf die Rückmeldung des Maildienstes.
        "unklar" heißt: Die Mail kann angekommen sein, ein zweiter Versuch wäre womöglich doppelt. */

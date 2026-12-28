@@ -429,3 +429,9 @@ test('Antwort senden: Ablehnung der Datenbank wird genannt, im Verlauf steht der
   await expect(page.locator('#toast')).toHaveText('Nicht gesendet: Keine Berechtigung');
   await expect(page.locator('#aSend')).toBeEnabled();
 });
+test('Verlauf: offene Rückmeldung wird beim Öffnen nachgeholt', async ({ page }) => {
+  await start(page, { angemeldet: true, db: { submissions: [antrag()], antworten: [{ id: 'x', submission_id: 's1', created_at: '2026-12-01T10:00:00Z', betreff: 'Alt', nachricht: 'x', status: 'offen' }] } });
+  await offen(page, '#anfragen');
+  await page.click('[data-sub]');
+  await expect(page.locator('.verlauf summary .t-sub')).toHaveText(/^verschickt/);
+});
