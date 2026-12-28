@@ -892,8 +892,10 @@
         t.roster = roster.filter((p) => p.name); t.matches = matches.filter((m) => m.date || m.opponent);
       }, 'Kader und Spielplan gespeichert', () => {
         const jetzt = C.teams.find((x) => x.id === team.id) || {};
-        const gleich = (k) => JSON.stringify(jetzt[k] || []) === JSON.stringify(team[k] || []);
-        if (gleich('roster') && gleich('matches')) return false;
+        // Feste Reihenfolge der Felder, die Datenbank sortiert sie um
+        const wert = (liste, felder) => JSON.stringify((liste || []).map((x) => felder.map((k) => x[k] || '')));
+        const gleich = (k, felder) => wert(jetzt[k], felder) === wert(team[k], felder);
+        if (gleich('roster', ['nr', 'name', 'position']) && gleich('matches', ['date', 'time', 'opponent', 'home', 'result'])) return false;
         el('mSave').disabled = true;
         toast('Nicht gespeichert: Jemand anderes hat diesen Kader gerade geändert. Bitte das Fenster schließen und neu öffnen.');
         return true;
