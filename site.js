@@ -10,7 +10,7 @@
   const dt = (d) => { if (!d) return ''; const x = new Date(d); return isNaN(x) ? esc(d) : x.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }); };
   /* Nur Web-Adressen und Dateien der eigenen Seite als Link zulassen */
   const link = (u) => {
-    const x = String(u || '').trim();
+    const x = String(u || '').replace(/[\u0000-\u0020]+/g, (z) => (/^ +$/.test(z) ? ' ' : '')).trim();
     if (/^https?:\/\//i.test(x)) return x;
     return /^[a-z][a-z0-9+.\s-]*:/i.test(x) || /^[\\/]{2}/.test(x) ? '' : x;
   };
@@ -569,7 +569,6 @@
         </div>
         <label>Nachricht<textarea name="message" maxlength="3000" rows="5" placeholder="Worum geht's?"></textarea></label>
         <label class="check"><input type="checkbox" name="privacy" required /> <span>Ich habe die <a href="#/datenschutz">Datenschutzerklärung</a> gelesen und bin mit der Verarbeitung meiner Daten zur Bearbeitung der Anfrage einverstanden.</span></label>
-        <div class="falle" aria-hidden="true"><label>Bitte frei lassen<input name="firma_zusatz" tabindex="-1" autocomplete="off" /></label></div>
         <button class="btn" type="submit">Anfrage senden <span class="arr">→</span></button>
         <p class="form-note" id="formNote" role="status"></p>
       </form>
@@ -662,7 +661,6 @@
           <label>Anmerkungen<textarea name="message" maxlength="3000" rows="4" placeholder="Vorerfahrung, Fragen"></textarea></label>
         </fieldset>
 
-        <div class="falle" aria-hidden="true"><label>Bitte frei lassen<input name="firma_zusatz" tabindex="-1" autocomplete="off" /></label></div>
         <button class="btn" type="submit">Antrag absenden <span class="arr">→</span></button>
         <p class="form-note" id="antragNote" role="status"></p>
         <p class="fs-hint">* Pflichtfeld. Nach dem Absenden prüft der Vorstand den Antrag und meldet sich bei dir.</p>
@@ -738,9 +736,10 @@
   const melde = (note, text, art) => { note.textContent = text; note.className = 'form-note' + (art ? ' ' + art : ''); };
   const mailOk = (x) => /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(String(x || '').trim());
 
+  const ibanRein = (x) => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^IBAN/, '');
   /* Prüfziffer der IBAN (ISO 13616), fängt Tippfehler ab */
   function ibanOk(wert) {
-    const x = String(wert || '').replace(/\s/g, '').toUpperCase();
+    const x = ibanRein(wert);
     if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(x) || (x.startsWith('DE') && x.length !== 22)) return false;
     let rest = 0;
     for (const c of x.slice(4) + x.slice(0, 4)) rest = Number(String(rest) + parseInt(c, 36)) % 97;
@@ -752,7 +751,7 @@
   async function sende(f, note, eintrag, danke) {
     if (f.dataset.sendet) return false;
     const DB = window.OSGDB;
-    if (f.elements.firma_zusatz.value || !DB || !DB.configured) { melde(note, FEHLER(), 'err'); return false; }
+    if (!DB || !DB.configured) { melde(note, FEHLER(), 'err'); return false; }
     const knopf = f.querySelector('[type=submit]');
     f.dataset.sendet = '1'; knopf.disabled = true;
     melde(note, 'Wird gesendet...');
@@ -849,7 +848,7 @@
         'Geschlecht': d.geschlecht || '', 'Straße': d.strasse, 'PLZ und Ort': d.plzOrt,
         'Staatsangehörigkeit': d.staat || '',
         'Erziehungsberechtigte(r)': d.ebName || '', 'Telefon EB': d.ebTelefon || '', 'E-Mail EB': d.ebEmail || '',
-        'Kontoinhaber': d.ktoInhaber, 'IBAN': d.iban.replace(/\s/g, '').toUpperCase(), 'BIC': d.bic || '', 'Kreditinstitut': d.bank || '',
+        'Kontoinhaber': d.ktoInhaber, 'IBAN': ibanRein(d.iban), 'BIC': d.bic || '', 'Kreditinstitut': d.bank || '',
         'SEPA-Mandat': 'erteilt', 'Satzung anerkannt': 'ja',
         'Fotoeinwilligung': d.fotos ? 'ja' : 'nein'
       };

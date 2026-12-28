@@ -9,6 +9,8 @@
   const anhang = new URLSearchParams(location.hash.slice(1));
   const recovery = anhang.get('type') === 'recovery' && anhang.has('access_token');
   const linkFehler = anhang.has('error_code') || anhang.has('error_description');
+  /* Landet der Link auf der Website statt im Admin-Bereich, dorthin weiterleiten */
+  if ((recovery || linkFehler) && !/\/admin(\.html)?$/.test(location.pathname)) { location.replace('admin.html' + location.hash); return; }
   let client = null;
   if (configured) {
     client = window.supabase.createClient(cfg.url, cfg.anonKey, {
