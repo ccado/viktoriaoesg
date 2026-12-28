@@ -610,3 +610,8 @@ a:not(.btn):hover { color: var(--brand-2); }
 .mobile-menu nav { display: flex; flex-direction: column; gap: 6px; margin-top: 40px; }
 .mobile-menu nav a { font-family: var(--display); font-weight: 600; text-transform: uppercase; font-size: 30px; padding: 12px 0; border-bottom: 1px solid rgba(255,255,255,.12); }
 .mobile-menu .close { background: none; border: none; color: #fff; font-size: 30px; }
+
+/* ---------- Karte erst nach Klick ---------- */
+.karte { min-height: 340px; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 28px; text-align: center; background: var(--paper-2); color: var(--ink); }
+.karte p { max-width: 38ch; font-size: 14.5px; color: var(--ink-soft); }
+.karte a:not(.btn) { font-size: 14.5px; text-decoration: underline; color: var(--ink); }

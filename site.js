@@ -43,13 +43,14 @@
     'generationsuebergreifende-solidaritaet': 'teamfoto'
   };
   const ROTATE = ['team', 'teamfoto', 'team2', 'damen', 'kinder', 'spiel', 'fussball'];
-  function photo(url, key, seed, cls, w, h) {
+  /* sofort: true für das große Startbild, alle anderen Bilder laden erst beim Scrollen */
+  function photo(url, key, seed, cls, w, h, sofort) {
     let k = key;
     if (key === 'news') k = NEWS_PIC[seed] || ROTATE[String(seed).length % ROTATE.length];
     if (key === 'rotate') k = ROTATE[(seed || 0) % ROTATE.length];
     const id = PIC[k] || PIC.fussball;
     const src = url || UNS(id, w, h);
-    return `<div class="media ${cls || ''}"><img src="${esc(src)}" alt="" data-fallback="${UNS(PIC.fussball, w, h)}" /></div>`;
+    return `<div class="media ${cls || ''}"><img ${sofort ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" src="${esc(src)}" alt="" data-fallback="${UNS(PIC.fussball, w, h)}" /></div>`;
   }
 
   /* Bilder-Fallback: onerror + Timeout, falls ein Request hängt */
@@ -61,7 +62,7 @@
         im.src = im.dataset.fallback;
       };
       im.addEventListener('error', swap);
-      setTimeout(() => { if (!im.naturalWidth) swap(); }, 9000);
+      if (im.loading !== 'lazy') setTimeout(() => { if (!im.naturalWidth) swap(); }, 9000);
     });
   }
 
@@ -75,9 +76,30 @@
     ['#/kontakt', 'Kontakt']
   ];
 
+  const crestText = (cls) => `<span class="crest ${cls || ''}" aria-hidden="true"><b>ÖSG</b><small>08</small></span>`;
   const crest = (cls) => C.settings.logoUrl
-    ? `<img class="crest-img ${cls || ''}" src="${esc(C.settings.logoUrl)}" alt="Wappen ${esc(C.settings.clubName)}" onerror="this.outerHTML='<span class=\\'crest\\' aria-hidden=\\'true\\'><b>ÖSG</b><small>08</small></span>'" />`
-    : `<span class="crest ${cls || ''}" aria-hidden="true"><b>ÖSG</b><small>08</small></span>`;
+    ? `<img class="crest-img ${cls || ''}" src="${esc(C.settings.logoUrl)}" alt="Wappen ${esc(C.settings.clubName)}" />`
+    : crestText(cls);
+
+  /* Karte erst nach Klick laden, vorher geht nichts an Google */
+  const mapBox = (cls) => `
+    <div class="contact__map ${cls || ''}" data-karte>
+      <div class="karte">
+        <strong>${esc(C.settings.groundAddress)}</strong>
+        <p>Die Karte kommt von Google Maps. Beim Laden wird deine IP-Adresse an Google übertragen.</p>
+        <button class="btn" type="button">Karte laden</button>
+        <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(C.settings.groundAddress)}" target="_blank" rel="noopener">In Google Maps öffnen</a>
+      </div>
+    </div>`;
+  function wireMaps(root) {
+    root.querySelectorAll('[data-karte] button').forEach((b) => b.addEventListener('click', () => {
+      const f = document.createElement('iframe');
+      f.title = 'Karte Sportanlage';
+      f.src = 'https://maps.google.com/maps?q=' + encodeURIComponent(C.settings.groundAddress) + '&z=15&output=embed';
+      f.referrerPolicy = 'no-referrer-when-downgrade';
+      b.closest('[data-karte]').replaceChildren(f);
+    }));
+  }
 
   /* ---------- Shell ---------- */
   function shell() {
@@ -102,6 +124,7 @@
         <span>© ${new Date().getFullYear()} ${esc(st.legalName)} · ${esc(st.street)}, ${esc(st.zip)} ${esc(st.city)}</span>
         <div class="legal"><a href="#/impressum">Impressum</a><a href="#/datenschutz">Datenschutz</a><a href="admin.html">Admin</a></div>
       </div>`;
+    document.querySelectorAll('.crest-img').forEach((im) => im.addEventListener('error', () => { im.outerHTML = crestText(); }));
   }
 
   /* ---------- Bausteine ---------- */
@@ -140,7 +163,7 @@
     const st = C.settings, hero = C.pages['startseite-hero'], intro = C.pages['ueber-uns-text'];
     return `
     <section class="hero">
-      ${st.heroStyle === 'farbe' ? '' : `<div class="hero__media">${photo(hero.image, 'hero', 'hero-osg', '', 1800, 1100)}</div>`}
+      ${st.heroStyle === 'farbe' ? '' : `<div class="hero__media">${photo(hero.image, 'hero', 'hero-osg', '', 1800, 1100, true)}</div>`}
       <div class="hero__overlay" aria-hidden="true"></div>
       <div class="hero__slash" aria-hidden="true"></div>
       <div class="wrap hero__inner">
@@ -282,7 +305,7 @@
             <a class="btn btn--ghost" href="mailto:${esc(st.email)}" style="border-color:rgba(255,255,255,.5);color:#fff">Nachricht schreiben</a>
           </div>
         </div>
-        <div class="contact__map"><iframe title="Karte Sportanlage" src="https://maps.google.com/maps?q=${encodeURIComponent(st.groundAddress)}&z=15&output=embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe></div>
+        ${mapBox()}
       </div>
     </section>`;
   }
@@ -553,7 +576,7 @@
         <div class="fact"><dt>Instagram</dt><dd><a href="${esc(st.instagram)}" target="_blank" rel="noopener">${esc(st.instagramHandle)}</a></dd></div>
       </aside>
     </div>
-    <div class="wrap" style="margin-top:clamp(28px,4vw,54px)"><div class="contact__map tall"><iframe title="Karte Sportanlage" src="https://maps.google.com/maps?q=${encodeURIComponent(st.groundAddress)}&z=15&output=embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe></div></div>
+    <div class="wrap" style="margin-top:clamp(28px,4vw,54px)">${mapBox('tall')}</div>
     </section>`;
   }
 
@@ -691,6 +714,7 @@
     });
     window.scrollTo(0, 0);
     wireImages(root);
+    wireMaps(root);
     wireForm();
     wireAntrag();
   }
@@ -828,9 +852,17 @@
     });
   }
 
+  /* Menü auf dem Handy */
+  const mm = document.getElementById('mobileMenu');
+  const burger = document.getElementById('burger');
+  const menue = (auf) => { mm.classList.toggle('open', auf); burger.setAttribute('aria-expanded', String(auf)); };
+  burger.addEventListener('click', () => { menue(true); document.getElementById('closeMenu').focus(); });
+  document.getElementById('closeMenu').addEventListener('click', () => { menue(false); burger.focus(); });
+  mm.addEventListener('click', (e) => { if (e.target.tagName === 'A') menue(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && mm.classList.contains('open')) { menue(false); burger.focus(); } });
+
   window.addEventListener('hashchange', render);
   window.addEventListener('osg:content', render);
-  document.addEventListener('DOMContentLoaded', render);
-  if (document.readyState !== 'loading') render();
+  render();
   hydrate();
 })();
