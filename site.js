@@ -8,7 +8,13 @@
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const para = (t) => String(t || '').split(/\n{2,}/).filter(Boolean).map((p) => `<p>${esc(p).replace(/\n/g, '<br />')}</p>`).join('');
   const dt = (d) => { if (!d) return ''; const x = new Date(d); return isNaN(x) ? esc(d) : x.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }); };
-  const phBox = (label, cls, dark) => `<div class="ph ${cls || ''}"${dark ? ' data-dark' : ''} data-label="${esc(label)}"></div>`;
+  /* Nur Web-Adressen und Dateien der eigenen Seite als Link zulassen */
+  const link = (u) => {
+    const x = String(u || '').replace(/[\u0000-\u0020]+/g, (z) => (/^ +$/.test(z) ? ' ' : '')).trim();
+    if (/^https?:\/\//i.test(x)) return x;
+    return /^[a-z][a-z0-9+.\s-]*:/i.test(x) || /^[\\/]{2}/.test(x) ? '' : x;
+  };
+  const heute = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 
   /* Kuratierte lizenzfreie Fotos (Unsplash-Lizenz), direkt vom Bild-CDN.
      Im Admin pro Eintrag durch eigene Bilder ersetzbar. */
@@ -43,13 +49,14 @@
     'generationsuebergreifende-solidaritaet': 'teamfoto'
   };
   const ROTATE = ['team', 'teamfoto', 'team2', 'damen', 'kinder', 'spiel', 'fussball'];
-  function photo(url, key, seed, cls, w, h) {
+  /* sofort: true für das große Startbild, alle anderen Bilder laden erst beim Scrollen */
+  function photo(url, key, seed, cls, w, h, sofort) {
     let k = key;
     if (key === 'news') k = NEWS_PIC[seed] || ROTATE[String(seed).length % ROTATE.length];
     if (key === 'rotate') k = ROTATE[(seed || 0) % ROTATE.length];
     const id = PIC[k] || PIC.fussball;
     const src = url || UNS(id, w, h);
-    return `<div class="media ${cls || ''}"><img src="${esc(src)}" alt="" data-fallback="${UNS(PIC.fussball, w, h)}" /></div>`;
+    return `<div class="media ${cls || ''}"><img ${sofort ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" src="${esc(src)}" alt="" data-fallback="${UNS(PIC.fussball, w, h)}" /></div>`;
   }
 
   /* Bilder-Fallback: onerror + Timeout, falls ein Request hängt */
@@ -61,7 +68,7 @@
         im.src = im.dataset.fallback;
       };
       im.addEventListener('error', swap);
-      setTimeout(() => { if (!im.naturalWidth) swap(); }, 9000);
+      if (im.loading !== 'lazy') setTimeout(() => { if (!im.naturalWidth) swap(); }, 9000);
     });
   }
 
@@ -75,9 +82,30 @@
     ['#/kontakt', 'Kontakt']
   ];
 
+  const crestText = (cls) => `<span class="crest ${cls || ''}" aria-hidden="true"><b>ÖSG</b><small>08</small></span>`;
   const crest = (cls) => C.settings.logoUrl
-    ? `<img class="crest-img ${cls || ''}" src="${esc(C.settings.logoUrl)}" alt="Wappen ${esc(C.settings.clubName)}" onerror="this.outerHTML='<span class=\\'crest\\' aria-hidden=\\'true\\'><b>ÖSG</b><small>08</small></span>'" />`
-    : `<span class="crest ${cls || ''}" aria-hidden="true"><b>ÖSG</b><small>08</small></span>`;
+    ? `<img class="crest-img ${cls || ''}" src="${esc(C.settings.logoUrl)}" alt="Wappen ${esc(C.settings.clubName)}" />`
+    : crestText(cls);
+
+  /* Karte erst nach Klick laden, vorher geht nichts an Google */
+  const mapBox = (cls) => `
+    <div class="contact__map ${cls || ''}" data-karte>
+      <div class="karte">
+        <strong>${esc(C.settings.groundAddress)}</strong>
+        <p>Die Karte kommt von Google Maps. Beim Laden wird deine IP-Adresse an Google übertragen.</p>
+        <button class="btn" type="button">Karte laden</button>
+        <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(C.settings.groundAddress)}" target="_blank" rel="noopener">In Google Maps öffnen</a>
+      </div>
+    </div>`;
+  function wireMaps(root) {
+    root.querySelectorAll('[data-karte] button').forEach((b) => b.addEventListener('click', () => {
+      const f = document.createElement('iframe');
+      f.title = 'Karte Sportanlage';
+      f.src = 'https://maps.google.com/maps?q=' + encodeURIComponent(C.settings.groundAddress) + '&z=15&output=embed';
+      f.referrerPolicy = 'no-referrer-when-downgrade';
+      b.closest('[data-karte]').replaceChildren(f);
+    }));
+  }
 
   /* ---------- Shell ---------- */
   function shell() {
@@ -96,12 +124,13 @@
         </div>
         <div class="footer-col"><h4>Verein</h4><a href="#/verein">Über uns</a><a href="#/abteilungen">Abteilungen</a><a href="#/mannschaften">Mannschaften</a><a href="#/news">News</a><a href="#/faq">FAQ</a></div>
         <div class="footer-col"><h4>Mitmachen</h4><a href="#/kontakt">Probetraining</a><a href="#/mitglied-werden">Mitglied werden</a><a href="#/dokumente">Dokumente</a><a href="#/kontakt">Partner werden</a></div>
-        <div class="footer-col"><h4>Kontakt</h4><a href="mailto:${esc(st.email)}">${esc(st.email)}</a><a href="${esc(st.instagram)}" target="_blank" rel="noopener">Instagram</a><a href="#/kontakt">Anfahrt</a></div>
+        <div class="footer-col"><h4>Kontakt</h4><a href="mailto:${esc(st.email)}">${esc(st.email)}</a><a href="${esc(link(st.instagram))}" target="_blank" rel="noopener">Instagram</a><a href="#/kontakt">Anfahrt</a></div>
       </div>
       <div class="wrap footer-bottom">
         <span>© ${new Date().getFullYear()} ${esc(st.legalName)} · ${esc(st.street)}, ${esc(st.zip)} ${esc(st.city)}</span>
         <div class="legal"><a href="#/impressum">Impressum</a><a href="#/datenschutz">Datenschutz</a><a href="admin.html">Admin</a></div>
       </div>`;
+    document.querySelectorAll('.crest-img').forEach((im) => im.addEventListener('error', () => { im.outerHTML = crestText(); }));
   }
 
   /* ---------- Bausteine ---------- */
@@ -131,16 +160,16 @@
       <span class="tag">${esc(e.category || '')}</span>
     </div>`;
 
-  const sortedNews = () => C.news.slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  const sortedNews = () => C.news.slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
   const sortedDepts = () => C.depts.slice().sort((a, b) => (a.order || 0) - (b.order || 0));
-  const upcoming = () => C.events.slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+  const upcoming = () => C.events.filter((e) => String(e.date || '') >= heute()).sort((a, b) => String(a.date).localeCompare(String(b.date)));
 
   /* ---------- Seiten ---------- */
   function home() {
     const st = C.settings, hero = C.pages['startseite-hero'], intro = C.pages['ueber-uns-text'];
     return `
     <section class="hero">
-      ${st.heroStyle === 'farbe' ? '' : `<div class="hero__media">${photo(hero.image, 'hero', 'hero-osg', '', 1800, 1100)}</div>`}
+      ${st.heroStyle === 'farbe' ? '' : `<div class="hero__media">${photo(hero.image, 'hero', 'hero-osg', '', 1800, 1100, true)}</div>`}
       <div class="hero__overlay" aria-hidden="true"></div>
       <div class="hero__slash" aria-hidden="true"></div>
       <div class="wrap hero__inner">
@@ -161,8 +190,8 @@
     </section>
 
     <div class="ticker" aria-hidden="true"><div class="ticker__track">${
-      [].concat(C.depts.map((d) => d.name), ['Jugendförderung', 'Seit ' + st.founded, esc(st.district)])
-        .concat(C.depts.map((d) => d.name), ['Jugendförderung', 'Seit ' + st.founded, esc(st.district)])
+      [].concat(C.depts.map((d) => d.name), ['Jugendförderung', 'Seit ' + st.founded, st.district])
+        .concat(C.depts.map((d) => d.name), ['Jugendförderung', 'Seit ' + st.founded, st.district])
         .map((t) => `<span>${esc(t)}</span>`).join('')
     }</div></div>
 
@@ -229,10 +258,9 @@
         </div>
         <div class="panel">
           <div class="panel__head"><b>Nächste Termine</b><span class="lg">Spiele & Veranstaltungen</span></div>
-          <div class="panel__body">${upcoming().slice(0, 4).map(eventRow).join('') || '<p class="muted">Noch keine Termine eingetragen.</p>'}</div>
+          <div class="panel__body">${upcoming().slice(0, 4).map(eventRow).join('') || '<p class="muted">Zurzeit sind keine kommenden Termine eingetragen.</p>'}</div>
           <div class="panel__foot"><span>${esc(C.settings.groundName)}</span><a class="eyebrow-link" href="#/termine" style="color:#fff">Alle Termine <span class="arr">→</span></a></div>
         </div>
-        <p class="embed-hint">⛶ Platz für das offizielle fussball.de-Widget (Spielplan · Tabelle · Ergebnisse).</p>
       </div>
     </section>
 
@@ -253,9 +281,10 @@
             <p>Unsere Partner machen Vereinssport möglich. Zeig Flagge im Dortmunder Osten.</p></div>
           <a class="eyebrow-link" href="#/kontakt">Partner werden <span class="arr">→</span></a>
         </div>
-        <div class="sponsors__grid">${C.partners.map((p) => p.logo
-          ? `<a class="sponsor" href="${esc(p.url || '#')}" target="_blank" rel="noopener"><img src="${esc(p.logo)}" alt="${esc(p.name)}" /></a>`
-          : `<div class="sponsor">${esc(p.name || 'Partner')}</div>`).join('')}</div>
+        <div class="sponsors__grid">${C.partners.map((p) => {
+          const innen = p.logo ? `<img src="${esc(p.logo)}" alt="${esc(p.name)}" loading="lazy" />` : esc(p.name || 'Partner');
+          return link(p.url) ? `<a class="sponsor" href="${esc(link(p.url))}" target="_blank" rel="noopener">${innen}</a>` : `<div class="sponsor">${innen}</div>`;
+        }).join('')}</div>
       </div>
     </section>
 
@@ -275,14 +304,14 @@
             <div class="cline"><dt>Fußball</dt><dd>${esc(st.groundName)}<br />${esc(st.groundAddress)}</dd></div>
             <div class="cline"><dt>Halle</dt><dd>${esc(st.hallName)}<br />${esc(st.hallAddress)}</dd></div>
             <div class="cline"><dt>E-Mail</dt><dd><a href="mailto:${esc(st.email)}">${esc(st.email)}</a></dd></div>
-            <div class="cline"><dt>Instagram</dt><dd><a href="${esc(st.instagram)}" target="_blank" rel="noopener">${esc(st.instagramHandle)}</a></dd></div>
+            <div class="cline"><dt>Instagram</dt><dd><a href="${esc(link(st.instagram))}" target="_blank" rel="noopener">${esc(st.instagramHandle)}</a></dd></div>
           </dl>
           <div class="contact__cta">
             <a class="btn" href="#/kontakt">Anfrage schicken <span class="arr">→</span></a>
             <a class="btn btn--ghost" href="mailto:${esc(st.email)}" style="border-color:rgba(255,255,255,.5);color:#fff">Nachricht schreiben</a>
           </div>
         </div>
-        <div class="contact__map"><iframe title="Karte Sportanlage" src="https://maps.google.com/maps?q=${encodeURIComponent(st.groundAddress)}&z=15&output=embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe></div>
+        ${mapBox()}
       </div>
     </section>`;
   }
@@ -301,11 +330,11 @@
         <article class="prose">${para(p['ueber-uns-text'].body)}</article>
         <aside class="factbox">
           <h4>Auf einen Blick</h4>
-          <div class="fact"><dt>Gegründet</dt><dd>${esc(st.founded)}</dd></div>
-          <div class="fact"><dt>Mitglieder</dt><dd>${esc(st.members)}</dd></div>
-          <div class="fact"><dt>Abteilungen</dt><dd>${C.depts.map((d) => esc(d.name)).join(', ')}</dd></div>
-          <div class="fact"><dt>Mannschaften</dt><dd>${C.teams.length}</dd></div>
-          <div class="fact"><dt>Stadtteil</dt><dd>${esc(st.district)}</dd></div>
+          <dl class="fact"><dt>Gegründet</dt><dd>${esc(st.founded)}</dd></dl>
+          <dl class="fact"><dt>Mitglieder</dt><dd>${esc(st.members)}</dd></dl>
+          <dl class="fact"><dt>Abteilungen</dt><dd>${C.depts.map((d) => esc(d.name)).join(', ')}</dd></dl>
+          <dl class="fact"><dt>Mannschaften</dt><dd>${C.teams.length}</dd></dl>
+          <dl class="fact"><dt>Stadtteil</dt><dd>${esc(st.district)}</dd></dl>
         </aside>
       </div>
     </section>
@@ -371,7 +400,7 @@
               <div><dt>Ort</dt><dd>${esc(d.place || '')}</dd></div>
             </dl>
             <div class="row-cta"><a class="btn btn--ink" href="#/abteilung/${esc(d.slug)}">Zur Abteilung <span class="arr">→</span></a>
-            <a class="btn btn--outline-ink" href="#/kontakt?dept=${esc(d.name)}">Probetraining</a></div>
+            <a class="btn btn--outline-ink" href="#/kontakt?dept=${encodeURIComponent(d.name)}">Probetraining</a></div>
           </div>
         </article>`).join('')}</div>
     </section>`;
@@ -387,9 +416,9 @@
         <article class="prose">${para(d.body)}</article>
         <aside class="factbox">
           <h4>Training</h4>
-          <div class="fact"><dt>Zeiten</dt><dd>${esc(d.times)}</dd></div>
-          <div class="fact"><dt>Ort</dt><dd>${esc(d.place || '')}</dd></div>
-          <a class="btn" href="#/kontakt?dept=${esc(d.name)}" style="margin-top:18px">Probetraining anfragen <span class="arr">→</span></a>
+          <dl class="fact"><dt>Zeiten</dt><dd>${esc(d.times)}</dd></dl>
+          <dl class="fact"><dt>Ort</dt><dd>${esc(d.place || '')}</dd></dl>
+          <a class="btn" href="#/kontakt?dept=${encodeURIComponent(d.name)}" style="margin-top:18px">Probetraining anfragen <span class="arr">→</span></a>
         </aside>
       </div>
       <div class="wrap" style="margin-top:clamp(28px,4vw,54px)">${photo(d.image, PIC[d.slug + '2'] ? d.slug + '2' : d.slug, d.slug, 'wide-img', 1800, 800)}</div>
@@ -418,19 +447,19 @@
     if (!t) return notFound();
     const roster = t.roster || [];
     const matches = (t.matches || []).slice().sort((a, b) => String(a.date).localeCompare(String(b.date)));
-    return pageHead(esc(t.group || t.dept) + (t.ageClass ? ' · ' + esc(t.ageClass) : ''), t.name, t.league || '') + `
+    return pageHead((t.group || t.dept) + (t.ageClass ? ' · ' + t.ageClass : ''), t.name, t.league || '') + `
     <section class="section">
       <div class="wrap prose-grid">
         <div>${photo(t.image, 'rotate', 3, 'wide-img', 1400, 800)}</div>
         <aside class="factbox">
           <h4>Mannschaft</h4>
-          <div class="fact"><dt>Liga</dt><dd>${esc(t.league || 'Freizeitrunde')}</dd></div>
-          <div class="fact"><dt>Altersklasse</dt><dd>${esc(t.ageClass || t.group || '')}</dd></div>
-          <div class="fact"><dt>Trainer</dt><dd>${esc(t.coaches || 'wird ergänzt')}</dd></div>
-          <div class="fact"><dt>Training</dt><dd>${esc(t.times || 'auf Anfrage')}</dd></div>
-          ${t.contactEmail ? `<div class="fact"><dt>Kontakt</dt><dd><a href="mailto:${esc(t.contactEmail)}">${esc(t.contactEmail)}</a></dd></div>` : ''}
-          ${t.contactPhone ? `<div class="fact"><dt>Telefon</dt><dd><a href="tel:${esc(String(t.contactPhone).replace(/\s/g, ''))}">${esc(t.contactPhone)}</a></dd></div>` : ''}
-          <a class="btn" href="#/kontakt?dept=${esc(t.dept)}" style="margin-top:18px">Probetraining anfragen <span class="arr">→</span></a>
+          <dl class="fact"><dt>Liga</dt><dd>${esc(t.league || 'Freizeitrunde')}</dd></dl>
+          <dl class="fact"><dt>Altersklasse</dt><dd>${esc(t.ageClass || t.group || '')}</dd></dl>
+          <dl class="fact"><dt>Trainer</dt><dd>${esc(t.coaches || 'wird ergänzt')}</dd></dl>
+          <dl class="fact"><dt>Training</dt><dd>${esc(t.times || 'auf Anfrage')}</dd></dl>
+          ${t.contactEmail ? `<dl class="fact"><dt>Kontakt</dt><dd><a href="mailto:${esc(t.contactEmail)}">${esc(t.contactEmail)}</a></dd></dl>` : ''}
+          ${t.contactPhone ? `<dl class="fact"><dt>Telefon</dt><dd><a href="tel:${esc(String(t.contactPhone).replace(/\s/g, ''))}">${esc(t.contactPhone)}</a></dd></dl>` : ''}
+          <a class="btn" href="#/kontakt?dept=${encodeURIComponent(t.dept)}" style="margin-top:18px">Probetraining anfragen <span class="arr">→</span></a>
         </aside>
       </div>
     </section>
@@ -464,7 +493,6 @@
     return pageHead('Mannschaften', 'Unsere Teams', 'Alle Mannschaften der ÖSG Viktoria 08, von den G-Junioren bis zu den Altherren.') + `
     <section class="section"><div class="wrap">
       ${groups.map((g) => `<h4 class="group-title">${esc(g)}</h4><div class="team-grid">${C.teams.filter((t) => (t.group || t.dept) === g).sort((a, b) => (a.order || 0) - (b.order || 0)).map(teamCard).join('')}</div>`).join('')}
-      <p class="embed-hint">⛶ Spielpläne und Tabellen kommen über das fussball.de-Widget.</p>
     </div></section>`;
   }
 
@@ -494,8 +522,8 @@
   function termine() {
     return pageHead('Kalender', 'Termine', 'Spiele, Turniere und Veranstaltungen.') + `
     <section class="section"><div class="wrap"><div class="panel light">
-      <div class="panel__body">${upcoming().map(eventRow).join('') || '<p class="muted">Noch keine Termine eingetragen.</p>'}</div>
-    </div><p class="embed-hint">⛶ Spielpläne der Fußballmannschaften über fussball.de.</p></div></section>
+      <div class="panel__body">${upcoming().map(eventRow).join('') || '<p class="muted">Zurzeit sind keine kommenden Termine eingetragen.</p>'}</div>
+    </div></div></section>
     ${anlageSection()}`;
   }
 
@@ -503,12 +531,12 @@
     const cats = [...new Set(C.docs.map((d) => d.category))];
     return pageHead('Downloads', 'Dokumente', 'Anträge, Formulare und Infos zum Herunterladen.') + `
     <section class="section"><div class="wrap">
-      ${cats.map((c) => `<h4 class="group-title">${esc(c)}</h4><div class="doc-list">${C.docs.filter((d) => d.category === c).map((d) => `
-        <a class="doc" href="${esc(d.url || '#')}"${d.url ? ' target="_blank" rel="noopener"' : ''}>
-          <span class="doc__ico">${/\.pdf$/i.test(d.url || '') ? 'PDF' : d.url ? 'DOK' : '—'}</span>
-          <span class="doc__name">${esc(d.title)}<small>${!d.url ? 'Datei folgt' : /\.pdf$/i.test(d.url) ? 'Herunterladen' : 'Öffnen und drucken'}</small></span>
-          <span class="arr">→</span>
-        </a>`).join('')}</div>`).join('')}
+      ${cats.map((c) => `<h4 class="group-title">${esc(c)}</h4><div class="doc-list">${C.docs.filter((d) => d.category === c).map((d) => {
+        const url = link(d.url), pdf = /\.pdf$/i.test(url);
+        const innen = `<span class="doc__ico">${pdf ? 'PDF' : url ? 'DOK' : '—'}</span>
+          <span class="doc__name">${esc(d.title)}<small>${!url ? 'Datei folgt' : pdf ? 'Herunterladen' : 'Öffnen und drucken'}</small></span>`;
+        return url ? `<a class="doc" href="${esc(url)}" target="_blank" rel="noopener">${innen}<span class="arr">→</span></a>` : `<div class="doc">${innen}</div>`;
+      }).join('')}</div>`).join('')}
     </div></section>`;
   }
 
@@ -532,28 +560,28 @@
           <select name="team"><option value="">weiß ich noch nicht</option>${teamGroups}</select>
         </label>
         <div class="f2">
-          <label>Name *<input name="name" required placeholder="Vor- und Nachname" /></label>
-          <label>Geburtsjahr<input name="birth" placeholder="z. B. 2014" /></label>
+          <label>Name *<input name="name" maxlength="120" autocomplete="name" required placeholder="Vor- und Nachname" /></label>
+          <label>Geburtsjahr<input name="birth" maxlength="10" placeholder="z. B. 2014" /></label>
         </div>
         <div class="f2">
-          <label>E-Mail *<input name="email" type="email" required placeholder="name@mail.de" /></label>
-          <label>Telefon<input name="phone" placeholder="optional" /></label>
+          <label>E-Mail *<input name="email" maxlength="120" autocomplete="email" type="email" required placeholder="name@mail.de" /></label>
+          <label>Telefon<input name="phone" maxlength="40" autocomplete="tel" placeholder="optional" /></label>
         </div>
-        <label>Nachricht<textarea name="message" rows="5" placeholder="Worum geht's?"></textarea></label>
+        <label>Nachricht<textarea name="message" maxlength="3000" rows="5" placeholder="Worum geht's?"></textarea></label>
         <label class="check"><input type="checkbox" name="privacy" required /> <span>Ich habe die <a href="#/datenschutz">Datenschutzerklärung</a> gelesen und bin mit der Verarbeitung meiner Daten zur Bearbeitung der Anfrage einverstanden.</span></label>
         <button class="btn" type="submit">Anfrage senden <span class="arr">→</span></button>
         <p class="form-note" id="formNote" role="status"></p>
       </form>
       <aside class="factbox">
         <h4>Direkt erreichen</h4>
-        <div class="fact"><dt>E-Mail</dt><dd><a href="mailto:${esc(st.email)}">${esc(st.email)}</a></dd></div>
-        <div class="fact"><dt>Anschrift</dt><dd>${esc(st.legalName)}<br />${esc(st.street)}<br />${esc(st.zip)} ${esc(st.city)}</dd></div>
-        <div class="fact"><dt>Fußball</dt><dd>${esc(st.groundAddress)}</dd></div>
-        <div class="fact"><dt>Halle</dt><dd>${esc(st.hallAddress)}</dd></div>
-        <div class="fact"><dt>Instagram</dt><dd><a href="${esc(st.instagram)}" target="_blank" rel="noopener">${esc(st.instagramHandle)}</a></dd></div>
+        <dl class="fact"><dt>E-Mail</dt><dd><a href="mailto:${esc(st.email)}">${esc(st.email)}</a></dd></dl>
+        <dl class="fact"><dt>Anschrift</dt><dd>${esc(st.legalName)}<br />${esc(st.street)}<br />${esc(st.zip)} ${esc(st.city)}</dd></dl>
+        <dl class="fact"><dt>Fußball</dt><dd>${esc(st.groundAddress)}</dd></dl>
+        <dl class="fact"><dt>Halle</dt><dd>${esc(st.hallAddress)}</dd></dl>
+        <dl class="fact"><dt>Instagram</dt><dd><a href="${esc(link(st.instagram))}" target="_blank" rel="noopener">${esc(st.instagramHandle)}</a></dd></dl>
       </aside>
     </div>
-    <div class="wrap" style="margin-top:clamp(28px,4vw,54px)"><div class="contact__map tall"><iframe title="Karte Sportanlage" src="https://maps.google.com/maps?q=${encodeURIComponent(st.groundAddress)}&z=15&output=embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe></div></div>
+    <div class="wrap" style="margin-top:clamp(28px,4vw,54px)">${mapBox('tall')}</div>
     </section>`;
   }
 
@@ -583,44 +611,44 @@
         <fieldset>
           <legend>2. Angaben zur Person</legend>
           <div class="f2">
-            <label>Vorname *<input name="vorname" required /></label>
-            <label>Nachname *<input name="nachname" required /></label>
+            <label>Vorname *<input name="vorname" maxlength="120" autocomplete="given-name" required /></label>
+            <label>Nachname *<input name="nachname" maxlength="120" autocomplete="family-name" required /></label>
           </div>
           <div class="f2">
             <label>Geburtsdatum *<input name="geburtsdatum" type="date" required /></label>
             <label>Geschlecht<select name="geschlecht"><option value="">keine Angabe</option><option>weiblich</option><option>männlich</option><option>divers</option></select></label>
           </div>
           <div class="f2">
-            <label>Straße und Hausnummer *<input name="strasse" required /></label>
-            <label>PLZ und Ort *<input name="plzOrt" required placeholder="44143 Dortmund" /></label>
+            <label>Straße und Hausnummer *<input name="strasse" maxlength="120" autocomplete="street-address" required /></label>
+            <label>PLZ und Ort *<input name="plzOrt" maxlength="120" required placeholder="44143 Dortmund" /></label>
           </div>
           <div class="f2">
-            <label>E-Mail *<input name="email" type="email" required /></label>
-            <label>Telefon / Mobil *<input name="telefon" required /></label>
+            <label>E-Mail *<input name="email" maxlength="120" autocomplete="email" type="email" required /></label>
+            <label>Telefon / Mobil *<input name="telefon" maxlength="40" autocomplete="tel" required /></label>
           </div>
-          <label>Staatsangehörigkeit<input name="staat" /></label>
+          <label>Staatsangehörigkeit<input name="staat" maxlength="120" /></label>
         </fieldset>
 
         <fieldset id="aMinor" hidden>
           <legend>3. Gesetzliche Vertretung (bei unter 18 Jahren)</legend>
           <p class="fs-hint">Bei Minderjährigen unterschreibt eine erziehungsberechtigte Person.</p>
           <div class="f2">
-            <label>Name Erziehungsberechtigte(r) *<input name="ebName" /></label>
-            <label>Telefon *<input name="ebTelefon" /></label>
+            <label>Name Erziehungsberechtigte(r) *<input name="ebName" maxlength="120" /></label>
+            <label>Telefon *<input name="ebTelefon" maxlength="40" /></label>
           </div>
-          <label>E-Mail<input name="ebEmail" type="email" /></label>
+          <label>E-Mail<input name="ebEmail" maxlength="120" type="email" /></label>
         </fieldset>
 
         <fieldset>
           <legend>4. Beitragszahlung (SEPA-Lastschriftmandat)</legend>
           <p class="fs-hint">Wir buchen den Mitgliedsbeitrag bequem per Lastschrift ein. Das Mandat kannst du jederzeit widerrufen.</p>
           <div class="f2">
-            <label>Kontoinhaber *<input name="ktoInhaber" required /></label>
-            <label>Kreditinstitut<input name="bank" /></label>
+            <label>Kontoinhaber *<input name="ktoInhaber" maxlength="120" required /></label>
+            <label>Kreditinstitut<input name="bank" maxlength="120" /></label>
           </div>
           <div class="f2">
-            <label>IBAN *<input name="iban" required placeholder="DE.. .... .... .... .... .." /></label>
-            <label>BIC<input name="bic" /></label>
+            <label>IBAN *<input name="iban" maxlength="42" required placeholder="DE.. .... .... .... .... .." /></label>
+            <label>BIC<input name="bic" maxlength="11" /></label>
           </div>
           <label class="check"><input type="checkbox" name="sepa" required /> <span>Ich ermächtige die ${esc(st.legalName)}, Zahlungen von meinem Konto mittels Lastschrift einzuziehen, und weise mein Kreditinstitut an, die Lastschriften einzulösen. *</span></label>
         </fieldset>
@@ -630,7 +658,7 @@
           <label class="check"><input type="checkbox" name="satzung" required /> <span>Ich erkenne die Satzung und die Ordnungen des Vereins an. *</span></label>
           <label class="check"><input type="checkbox" name="privacy" required /> <span>Ich habe die <a href="#/datenschutz">Datenschutzerklärung</a> gelesen und bin mit der Verarbeitung meiner Daten zur Mitgliederverwaltung einverstanden. *</span></label>
           <label class="check"><input type="checkbox" name="fotos" /> <span>Ich bin damit einverstanden, dass Fotos und Videos von Training, Spielen und Vereinsfeiern auf der Website und in den Sozialen Medien des Vereins veröffentlicht werden dürfen (freiwillig, jederzeit widerrufbar).</span></label>
-          <label>Anmerkungen<textarea name="message" rows="4" placeholder="Gesundheitliche Hinweise, Vorerfahrung, Fragen"></textarea></label>
+          <label>Anmerkungen<textarea name="message" maxlength="3000" rows="4" placeholder="Vorerfahrung, Fragen"></textarea></label>
         </fieldset>
 
         <button class="btn" type="submit">Antrag absenden <span class="arr">→</span></button>
@@ -640,12 +668,12 @@
 
       <aside class="factbox">
         <h4>So geht es weiter</h4>
-        <div class="fact"><dt>1. Antrag</dt><dd>Formular ausfüllen und absenden</dd></div>
-        <div class="fact"><dt>2. Prüfung</dt><dd>Der Vorstand prüft den Antrag</dd></div>
-        <div class="fact"><dt>3. Bestätigung</dt><dd>Du bekommst eine Rückmeldung per E-Mail</dd></div>
-        <div class="fact"><dt>Fragen?</dt><dd><a href="mailto:${esc(st.email)}">${esc(st.email)}</a></dd></div>
-        <div class="fact"><dt>Lieber Papier?</dt><dd><a href="#/dokumente">Antrag als PDF</a></dd></div>
-        <div class="fact"><dt>Erst testen?</dt><dd><a href="#/kontakt">Probetraining anfragen</a></dd></div>
+        <dl class="fact"><dt>1. Antrag</dt><dd>Formular ausfüllen und absenden</dd></dl>
+        <dl class="fact"><dt>2. Prüfung</dt><dd>Der Vorstand prüft den Antrag</dd></dl>
+        <dl class="fact"><dt>3. Bestätigung</dt><dd>Du bekommst eine Rückmeldung per E-Mail</dd></dl>
+        <dl class="fact"><dt>Fragen?</dt><dd><a href="mailto:${esc(st.email)}">${esc(st.email)}</a></dd></dl>
+        <dl class="fact"><dt>Lieber Papier?</dt><dd><a href="#/dokumente">Antrag als PDF</a></dd></dl>
+        <dl class="fact"><dt>Erst testen?</dt><dd><a href="#/kontakt">Probetraining anfragen</a></dd></dl>
       </aside>
     </div></section>`;
   }
@@ -659,6 +687,7 @@
   const notFound = () => pageHead('404', 'Seite nicht gefunden') + `<section class="section"><div class="wrap"><a class="btn btn--ink" href="#/">Zur Startseite</a></div></section>`;
 
   /* ---------- Router ---------- */
+  let gezeigt = null;
   function render() {
     C = S.load();
     shell();
@@ -689,21 +718,57 @@
     document.querySelectorAll('#siteNav a, #mobileNav a').forEach((a) => {
       a.classList.toggle('active', a.getAttribute('href') === '#/' + (seg[0] || ''));
     });
-    window.scrollTo(0, 0);
+    const h1 = root.querySelector('h1');
+    document.title = (seg[0] && h1 ? h1.textContent.trim() + ' | ' : '') + C.settings.legalName + ' Dortmund';
+    // Nur beim Seitenwechsel nach oben springen und den Fokus setzen, nicht beim Nachladen der Inhalte
+    if (gezeigt !== null && gezeigt !== raw) {
+      window.scrollTo(0, 0);
+      if (h1) { h1.tabIndex = -1; h1.focus({ preventScroll: true }); }
+    }
+    gezeigt = raw;
     wireImages(root);
+    wireMaps(root);
     wireForm();
     wireAntrag();
   }
 
-  /* Klare Fehlermeldung, die Eingaben bleiben im Formular stehen */
-  function sendeFehler(note) {
-    note.textContent = 'Das Senden hat nicht funktioniert, bei uns ist nichts angekommen. Bitte versuche es später noch einmal oder schreib uns an ' + C.settings.email + '.';
-    note.className = 'form-note err';
+  const FEHLER = () => 'Das Senden hat leider nicht geklappt. Bitte prüfe deine Verbindung und versuche es noch einmal, oder schreib uns an ' + C.settings.email + '.';
+  const melde = (note, text, art) => { note.textContent = text; note.className = 'form-note' + (art ? ' ' + art : ''); };
+  const mailOk = (x) => /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(String(x || '').trim());
+
+  const ibanRein = (x) => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^IBAN/, '');
+  /* Prüfziffer der IBAN (ISO 13616), fängt Tippfehler ab */
+  function ibanOk(wert) {
+    const x = ibanRein(wert);
+    if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(x) || (x.startsWith('DE') && x.length !== 22)) return false;
+    let rest = 0;
+    for (const c of x.slice(4) + x.slice(0, 4)) rest = Number(String(rest) + parseInt(c, 36)) % 97;
+    return rest === 1;
   }
+
+  /* Gemeinsamer Versand beider Formulare. Eingaben bleiben bei Fehlern stehen,
+     ohne Datenbank wird nie ein Erfolg gemeldet und nichts im Browser abgelegt. */
+  async function sende(f, note, eintrag, danke) {
+    if (f.dataset.sendet) return false;
+    const DB = window.OSGDB;
+    if (!DB || !DB.configured) { melde(note, FEHLER(), 'err'); return false; }
+    const knopf = f.querySelector('[type=submit]');
+    f.dataset.sendet = '1'; knopf.disabled = true;
+    melde(note, 'Wird gesendet...');
+    let ok = false;
+    try { ok = (await DB.addSubmission(eintrag)).ok; } catch (e) { /* Meldung folgt */ }
+    delete f.dataset.sendet; knopf.disabled = false;
+    if (ok) { f.reset(); delete f.dataset.offen; }
+    melde(note, ok ? danke : FEHLER(), ok ? 'ok' : 'err');
+    return ok;
+  }
+  /* Merkt sich begonnene Eingaben, damit nachgeladene Inhalte sie nicht löschen */
+  const merke = (f) => ['input', 'change'].forEach((t) => f.addEventListener(t, () => { f.dataset.offen = '1'; }));
 
   function wireForm() {
     const f = document.getElementById('anfrageForm');
     if (!f) return;
+    merke(f);
     const dept = document.getElementById('deptSel');
     const teamWrap = document.getElementById('teamWrap');
     if (dept && teamWrap) {
@@ -717,27 +782,10 @@
       e.preventDefault();
       const note = document.getElementById('formNote');
       const d = Object.fromEntries(new FormData(f).entries());
-      if (!d.name || !d.email || !d.privacy) { note.textContent = 'Bitte Name, E-Mail und Datenschutz-Einwilligung ausfüllen.'; note.className = 'form-note err'; return; }
-      const payload = { type: d.type, dept: d.dept, team: d.dept === 'Fußball' ? (d.team || '') : '', name: d.name, birth: d.birth, email: d.email, phone: d.phone, message: d.message };
-      const DB = window.OSGDB;
-      note.textContent = 'Wird gesendet...';
-      note.className = 'form-note';
-      if (DB && DB.configured) {
-        DB.addSubmission(payload).then((res) => {
-          if (res.ok) {
-            f.reset();
-            note.textContent = 'Danke! Deine Anfrage ist eingegangen und wird im Vereinsbüro geprüft.';
-            note.className = 'form-note ok';
-          } else sendeFehler(note);
-        }).catch(() => sendeFehler(note));
-      } else if (DB && DB.ausgefallen) {
-        sendeFehler(note);
-      } else {
-        S.addSubmission(payload);
-        f.reset();
-        note.textContent = 'Danke! Deine Anfrage ist eingegangen und wird im Vereinsbüro geprüft.';
-        note.className = 'form-note ok';
-      }
+      if (!String(d.name).trim() || !d.email || !d.privacy) { melde(note, 'Bitte Name, E-Mail und Datenschutz-Einwilligung ausfüllen.', 'err'); return; }
+      if (!mailOk(d.email)) { melde(note, 'Bitte prüfe die E-Mail-Adresse.', 'err'); return; }
+      sende(f, note, { type: d.type, dept: d.dept, team: d.dept === 'Fußball' ? (d.team || '') : '', name: d.name, birth: d.birth, email: d.email.trim(), phone: d.phone, message: d.message },
+        'Danke! Deine Anfrage ist eingegangen und wird im Vereinsbüro geprüft.');
     });
   }
 
@@ -746,12 +794,14 @@
     const DB = window.OSGDB;
     if (!DB || !DB.configured) return;
     const remote = await DB.fetchContent();
-    if (remote) { S.save(remote); }
+    // Unveränderte Inhalte nicht noch einmal zeichnen
+    if (remote && JSON.stringify(remote) !== S.raw()) S.save(remote);
   }
 
   function wireAntrag() {
     const f = document.getElementById('antragForm');
     if (!f) return;
+    merke(f);
     const dept = document.getElementById('aDept');
     const teamWrap = document.getElementById('aTeamWrap');
     dept.addEventListener('change', () => {
@@ -764,10 +814,10 @@
     const gd = f.querySelector('[name="geburtsdatum"]');
     const pruefeAlter = () => {
       if (!gd.value) { minor.hidden = true; return; }
-      const g = new Date(gd.value), heute = new Date();
-      let alter = heute.getFullYear() - g.getFullYear();
-      const m = heute.getMonth() - g.getMonth();
-      if (m < 0 || (m === 0 && heute.getDate() < g.getDate())) alter--;
+      const g = new Date(gd.value), jetzt = new Date();
+      let alter = jetzt.getFullYear() - g.getFullYear();
+      const m = jetzt.getMonth() - g.getMonth();
+      if (m < 0 || (m === 0 && jetzt.getDate() < g.getDate())) alter--;
       minor.hidden = alter >= 18;
       minor.querySelectorAll('[name="ebName"], [name="ebTelefon"]').forEach((i) => { i.required = alter < 18; });
     };
@@ -786,11 +836,11 @@
       if (!d.satzung) fehlt.push('Satzung anerkennen');
       if (!d.privacy) fehlt.push('Datenschutz');
       if (!minor.hidden) { if (!d.ebName) fehlt.push('Name Erziehungsberechtigte(r)'); if (!d.ebTelefon) fehlt.push('Telefon Erziehungsberechtigte(r)'); }
-      if (fehlt.length) {
-        note.textContent = 'Bitte noch ausfüllen: ' + fehlt.join(', ');
-        note.className = 'form-note err';
-        return;
-      }
+      if (fehlt.length) { melde(note, 'Bitte noch ausfüllen: ' + fehlt.join(', '), 'err'); return; }
+      if (!mailOk(d.email) || (!minor.hidden && d.ebEmail && !mailOk(d.ebEmail))) { melde(note, 'Bitte prüfe die E-Mail-Adresse.', 'err'); return; }
+      if (d.geburtsdatum > heute() || d.geburtsdatum < '1900') { melde(note, 'Bitte prüfe das Geburtsdatum.', 'err'); return; }
+      if (!ibanOk(d.iban)) { melde(note, 'Bitte prüfe die IBAN, sie enthält einen Tippfehler.', 'err'); return; }
+      if (minor.hidden) { d.ebName = d.ebTelefon = d.ebEmail = ''; }
 
       const payload = {
         'Abteilung': d.dept, 'Mannschaft': d.team || '', 'Beginn': d.beginn || '',
@@ -798,7 +848,7 @@
         'Geschlecht': d.geschlecht || '', 'Straße': d.strasse, 'PLZ und Ort': d.plzOrt,
         'Staatsangehörigkeit': d.staat || '',
         'Erziehungsberechtigte(r)': d.ebName || '', 'Telefon EB': d.ebTelefon || '', 'E-Mail EB': d.ebEmail || '',
-        'Kontoinhaber': d.ktoInhaber, 'IBAN': d.iban, 'BIC': d.bic || '', 'Kreditinstitut': d.bank || '',
+        'Kontoinhaber': d.ktoInhaber, 'IBAN': ibanRein(d.iban), 'BIC': d.bic || '', 'Kreditinstitut': d.bank || '',
         'SEPA-Mandat': 'erteilt', 'Satzung anerkannt': 'ja',
         'Fotoeinwilligung': d.fotos ? 'ja' : 'nein'
       };
@@ -808,29 +858,27 @@
         email: d.email, phone: d.telefon, message: d.message || '', payload: payload
       };
 
-      const DB = window.OSGDB;
-      note.textContent = 'Antrag wird gesendet...';
-      note.className = 'form-note';
-      const fertig = () => {
-        f.reset();
-        document.getElementById('aMinor').hidden = true;
-        note.textContent = 'Danke! Dein Aufnahmeantrag ist eingegangen. Der Vorstand prüft ihn und meldet sich per E-Mail bei dir.';
-        note.className = 'form-note ok';
-      };
-      if (DB && DB.configured) {
-        DB.addSubmission(eintrag).then((res) => {
-          if (res.ok) fertig();
-          else sendeFehler(note);
-        }).catch(() => sendeFehler(note));
-      } else if (DB && DB.ausgefallen) {
-        sendeFehler(note);
-      } else { S.addSubmission(eintrag); fertig(); }
+      sende(f, note, eintrag, 'Danke! Dein Aufnahmeantrag ist eingegangen. Der Vorstand prüft ihn und meldet sich per E-Mail bei dir.')
+        .then((ok) => { if (ok) minor.hidden = true; });
     });
   }
 
+  /* Menü auf dem Handy */
+  const mm = document.getElementById('mobileMenu');
+  const burger = document.getElementById('burger');
+  const menue = (auf) => { mm.classList.toggle('open', auf); burger.setAttribute('aria-expanded', String(auf)); };
+  burger.addEventListener('click', () => { menue(true); document.getElementById('closeMenu').focus(); });
+  document.getElementById('closeMenu').addEventListener('click', () => { menue(false); burger.focus(); });
+  mm.addEventListener('click', (e) => { if (e.target.tagName === 'A') menue(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && mm.classList.contains('open')) { menue(false); burger.focus(); } });
+
   window.addEventListener('hashchange', render);
-  window.addEventListener('osg:content', render);
-  document.addEventListener('DOMContentLoaded', render);
-  if (document.readyState !== 'loading') render();
+  window.addEventListener('osg:content', () => {
+    const f = document.querySelector('#app form');
+    // Wer gerade ein Formular ausfüllt oder eine Meldung liest, wird nicht unterbrochen
+    if (f && (f.dataset.offen || f.dataset.sendet || f.querySelector('.form-note').textContent)) { C = S.load(); shell(); return; }
+    render();
+  });
+  render();
   hydrate();
 })();

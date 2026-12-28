@@ -61,7 +61,7 @@ begin
     inv.phone,
     inv.funktion,
     coalesce(inv.role, 'redaktion'),
-    inv.email is not null,
+    false,  -- nie automatisch: ein Admin schaltet unter "Zugänge" frei
     coalesce(inv.scope_depts, '{}'),
     coalesce(inv.scope_teams, '{}')
   )

@@ -1,0 +1,40 @@
+name: Prüfung
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 4 * * 1' # montags, findet neue Lücken in Paketen auch ohne Änderungen
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: nur-fuer-tests
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Bekannte Lücken in Paketen
+        run: npm audit --audit-level=moderate
+      - name: Zugriffsregeln der Datenbank
+        run: npm run test:sql
+        env:
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: nur-fuer-tests
+      - run: npx playwright install --with-deps chromium
+      - name: Website und Admin-Bereich
+        run: npm test
