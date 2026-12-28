@@ -227,3 +227,13 @@ test('Handy: Admin ohne Überbreite', async ({ page }) => {
   const b = await page.locator('#mTake').boundingBox();
   expect(b.x).toBeGreaterThanOrEqual(0); expect(b.x + b.width).toBeLessThanOrEqual(375);
 });
+test('Kader: fremde Änderung an anderer Stelle sperrt das Fenster nicht', async ({ page }) => {
+  const s = await start(page, { angemeldet: true });
+  await offen(page, '#teams'); await page.click('[data-kader]');
+  const z = s.db.site_content[0];
+  z.updated_at = '2026-06-01T00:00:00+00:00'; z.data.teams[0].roster = [{ name: 'Tor Wart', nr: '1' }]; // andere Feldreihenfolge
+  await page.click('#mSave');
+  await expect(page.locator('#toast')).toContainText('noch einmal speichern');
+  await page.click('#mSave');
+  await expect(page.locator('#modal')).toBeHidden();
+});
