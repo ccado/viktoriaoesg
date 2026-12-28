@@ -215,8 +215,8 @@
   const Store = {
     uid,
     defaults: () => clone(DEFAULTS),
-    /* Gespeicherter Rohtext. Ist der Browser-Speicher gesperrt, gilt der Stand im Arbeitsspeicher. */
-    raw() { try { return localStorage.getItem(CKEY) || merker; } catch (e) { return merker; } },
+    /* Rohtext. Der Arbeitsspeicher geht vor, falls der Browser-Speicher gesperrt oder voll ist. */
+    raw() { try { return merker || localStorage.getItem(CKEY); } catch (e) { return merker; } },
     load() {
       try {
         const raw = Store.raw();
