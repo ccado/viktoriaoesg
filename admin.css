@@ -169,3 +169,6 @@ td.actions button{margin-left:6px}
 .tabs span{font-size:12.5px;font-weight:600;margin-left:4px;opacity:.75}
 .filter input{flex:1 1 240px;max-width:380px;font:inherit;font-size:15px;padding:10px 13px;border:1px solid var(--a-line);border-radius:7px;background:#fff}
 .filter input:focus-visible,.tabs button:focus-visible{outline:2px solid var(--a-accent);outline-offset:1px}
+.verlauf{border:1px solid var(--a-line);border-radius:8px;padding:11px 14px;margin-bottom:8px}
+.verlauf summary{cursor:pointer;font-size:14.5px;font-weight:600}
+.verlauf p{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px;font-size:14.5px}

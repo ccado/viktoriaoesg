@@ -12,3 +12,4 @@ create function net.http_post(url text, headers jsonb, body jsonb) returns bigin
 grant usage on schema public,auth,storage,net to anon,authenticated;
 grant all on storage.objects to anon,authenticated;
 alter default privileges in schema public grant all on tables to anon,authenticated;
+create table net._http_response(id bigint, status_code int, error_msg text);

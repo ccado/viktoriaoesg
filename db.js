@@ -30,8 +30,8 @@
     /* Prüft, welche Schema-Erweiterungen in der Datenbank vorhanden sind */
     async detect() {
       const da = async (tabelle, spalten) => !(await client.from(tabelle).select(spalten).limit(1)).error;
-      const [scope, requests, intern] = await Promise.all([da('profiles', 'id,scope_depts'), da('rights_requests', 'id'), da('members', 'id')]);
-      DB.features = { scope, requests, intern };
+      const [scope, requests, intern, antworten] = await Promise.all([da('profiles', 'id,scope_depts'), da('rights_requests', 'id'), da('members', 'id'), da('antworten', 'id')]);
+      DB.features = { scope, requests, intern, antworten };
       return DB.features;
     },
 
@@ -102,6 +102,26 @@
         anzahl += (data || []).length;
       }
       return { ok: true, anzahl };
+    },
+
+    /* ----- Antworten ----- */
+    async listAntworten(anfrageId) {
+      const { data, error } = await client.from('antworten').select('id,created_at,von,betreff,nachricht').eq('submission_id', anfrageId).order('created_at', { ascending: false });
+      return error ? [] : data;
+    },
+    /* Verschickt über die Datenbank und wartet auf die Rückmeldung des Maildienstes */
+    async sendeAntwort(anfrageId, betreff, nachricht) {
+      try {
+        const { data: id, error } = await client.rpc('antwort_senden', { anfrage: anfrageId, betreff, nachricht });
+        if (error) return { ok: false, error: error.message };
+        for (let i = 0; i < 12; i++) {
+          await new Promise((r) => setTimeout(r, 1000));
+          const st = await client.rpc('antwort_status', { antwort: id });
+          if (st.data === 'verschickt') return { ok: true };
+          if (st.data === 'fehler') return { ok: false, error: 'Der Maildienst hat die Mail abgelehnt' };
+        }
+        return { ok: true, unklar: true };
+      } catch (e) { return { ok: false, unklar: true, error: 'Die Verbindung ist abgebrochen. Bitte vor einem neuen Versuch im Postfach nachsehen, ob die Kopie angekommen ist.' }; }
     },
 
     /* ----- Zugänge ----- */

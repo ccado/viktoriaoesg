@@ -1,5 +1,5 @@
 -- ÖSG Viktoria 08: aktuelle Zugriffsregeln, als letzte Datei ausführen.
--- Ändert nur Regeln und Funktionen, keine gespeicherten Daten. Darf wiederholt werden.
+-- Ändert keine gespeicherten Daten. Darf wiederholt werden.
 
 -- 1) Kurzname wie in der Oberfläche: "Fußball" -> fussball, "E1-Junioren (Kreisliga)" -> e1-junioren
 create or replace function public.kurzname(x text) returns text
@@ -109,7 +109,67 @@ begin
   return new;
 end $$;
 
--- 6) Hilfsfunktionen nicht öffentlich aufrufbar
+-- 6) Antworten aus dem Admin-Bereich verschicken. Empfänger ist immer die Adresse der Anfrage.
+create table if not exists public.antworten (
+  id            uuid primary key default gen_random_uuid(),
+  submission_id uuid not null references public.submissions(id) on delete cascade,
+  created_at    timestamptz not null default now(),
+  von           text,
+  betreff       text not null,
+  nachricht     text not null,
+  auftrag       bigint
+);
+create index if not exists antworten_submission_idx on public.antworten (submission_id);
+alter table public.antworten enable row level security;
+revoke all on public.antworten from anon, authenticated;
+grant select on public.antworten to authenticated;
+drop policy if exists "antworten lesen" on public.antworten;
+create policy "antworten lesen" on public.antworten for select to authenticated
+  using (exists (select 1 from public.submissions s where s.id = submission_id));
+
+create or replace function public.antwort_senden(anfrage uuid, betreff text, nachricht text) returns uuid
+language plpgsql security definer set search_path = public, extensions as $$
+declare s submissions; cfg jsonb; neu uuid; nr bigint; absender text;
+begin
+  select * into s from submissions where id = anfrage;
+  if s.id is null or not (can_edit() and anfrage_sichtbar(s.dept, s.team)) then raise exception 'Keine Berechtigung'; end if;
+  if length(btrim(coalesce(betreff, ''))) not between 1 and 200 or length(btrim(coalesce(nachricht, ''))) not between 1 and 5000 then
+    raise exception 'Betreff oder Nachricht fehlt oder ist zu lang'; end if;
+  if s.email !~ '^[A-Za-z0-9_%+-]+(\.[A-Za-z0-9_%+-]+)*@([A-Za-z0-9-]+\.)+[A-Za-z]{2,}$' then raise exception 'Die E-Mail-Adresse der Anfrage ist ungültig'; end if;
+  -- Schutz vor versehentlichem Mehrfachversand und Missbrauch eines Zugangs
+  perform pg_advisory_xact_lock(hashtext('antwort_senden'));
+  if exists (select 1 from antworten a where a.submission_id = anfrage and a.created_at > now() - interval '30 seconds') then
+    raise exception 'An diese Person ging gerade schon eine Antwort'; end if;
+  if (select count(*) from antworten a where a.created_at > now() - interval '1 hour') >= 40 then
+    raise exception 'Zu viele Antworten in einer Stunde, bitte später weitermachen'; end if;
+  select jsonb_object_agg(key, value) into cfg from private_settings;
+  if coalesce(cfg->>'resend_api_key', 'HIER_RESEND_API_KEY_EINSETZEN') = 'HIER_RESEND_API_KEY_EINSETZEN' then raise exception 'Der Mailversand ist nicht eingerichtet'; end if;
+  select email into absender from profiles where id = auth.uid();
+  select net.http_post(
+    url := 'https://api.resend.com/emails',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'Authorization', 'Bearer ' || (cfg->>'resend_api_key')),
+    body := jsonb_build_object('from', cfg->>'mail_from', 'to', jsonb_build_array(s.email), 'bcc', to_jsonb(string_to_array(cfg->>'mail_to', ',')),
+      'reply_to', split_part(cfg->>'mail_to', ',', 1),
+      'subject', regexp_replace(btrim(betreff), '[[:cntrl:]]', ' ', 'g'), 'text', nachricht,
+      'html', '<div style="font-family:Arial,sans-serif;font-size:15px;white-space:pre-wrap">' || html_text(nachricht) || '</div>')) into nr;
+  insert into antworten (submission_id, von, betreff, nachricht, auftrag) values (anfrage, absender, btrim(betreff), nachricht, nr) returning id into neu;
+  return neu;
+end $$;
+
+-- Ergebnis des Versands: offen, verschickt oder fehler
+create or replace function public.antwort_status(antwort uuid) returns text
+language plpgsql stable security definer set search_path = public, extensions as $$
+declare st int; s submissions; nr bigint; fehler text;
+begin
+  select a.auftrag into nr from antworten a where a.id = antwort;
+  select x.* into s from submissions x join antworten a on a.submission_id = x.id where a.id = antwort;
+  if s.id is null or not (is_approved() and anfrage_sichtbar(s.dept, s.team)) then raise exception 'Keine Berechtigung'; end if;
+  select r.status_code, r.error_msg into st, fehler from net._http_response r where r.id = nr;
+  if not found then return 'offen'; end if;
+  return case when st between 200 and 299 then 'verschickt' else 'fehler' end;
+end $$;
+
+-- 7) Hilfsfunktionen nicht öffentlich aufrufbar
 do $$ declare f record; begin
   for f in select p.oid::regprocedure as sig from pg_proc p where pronamespace = 'public'::regnamespace and prosecdef and proname <> 'rls_auto_enable' loop
     execute format('revoke execute on function %s from public, anon', f.sig);

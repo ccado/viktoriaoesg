@@ -14,7 +14,7 @@ const inhalt = (x) => Object.assign({
 async function start(page, opt = {}) {
   const db = {
     site_content: [{ id: 1, data: opt.inhalt === undefined ? inhalt() : opt.inhalt, updated_at: '2026-01-01T00:00:00+00:00' }],
-    submissions: [], members: [], internal_docs: [], tasks: [], invites: [], rights_requests: [], profiles: [profil(opt.profil)],
+    submissions: [], antworten: [], members: [], internal_docs: [], tasks: [], invites: [], rights_requests: [], profiles: [profil(opt.profil)],
     ...opt.db
   };
   const s = { db, anfragen: [], extern: new Set(), fehler: [], opt };
@@ -43,6 +43,11 @@ async function start(page, opt = {}) {
     if (url.pathname.startsWith('/auth/v1/user')) return opt.angemeldet ? json(200, ICH) : json(401, { message: 'x' });
     if (url.pathname.startsWith('/auth/')) return json(200, {});
     const name = url.pathname.split('/').pop(), t = db[name];
+    if (url.pathname.includes('/rpc/antwort_senden')) {
+      db.antworten.push({ id: 'aw' + db.antworten.length, submission_id: daten.anfrage, created_at: '2026-12-02T10:00:00Z', von: ICH.email, betreff: daten.betreff, nachricht: daten.nachricht });
+      return json(200, 'aw' + (db.antworten.length - 1));
+    }
+    if (url.pathname.includes('/rpc/antwort_status')) return json(200, opt.mailstatus || 'verschickt');
     if (!t) return json(404, { message: 'unbekannt' });
     // Oder-Bedingungen wie in PostgREST, nur die hier benutzten Vergleiche
     const oder = (z, ausdruck) => ausdruck.slice(1, -1).split(',').some((t) => {
