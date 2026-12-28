@@ -48,6 +48,13 @@
         return { ok: true, content: data.data && Object.keys(data.data).length ? data.data : null };
       } catch (e) { return { ok: false, error: String(e && e.message || e) }; }
     },
+    /* Nur nachsehen, ohne den eigenen Stand zu ändern */
+    async peekContent() {
+      try {
+        const { data, error } = await client.from('site_content').select('data,updated_at').eq('id', 1).maybeSingle();
+        return error || !data ? null : { content: data.data && Object.keys(data.data).length ? data.data : null, stand: data.updated_at };
+      } catch (e) { return null; }
+    },
     async fetchContent() { return (await DB.loadContent()).content || null; },
     /* Speichert nur, wenn seit dem Laden niemand anders gespeichert hat */
     async saveContent(content) {
@@ -170,6 +177,7 @@
       const { error } = await client.auth.signInWithPassword({ email, password });
       return error ? { ok: false, error: error.message } : { ok: true };
     },
+    async angemeldet() { const { data } = await client.auth.getSession(); return !!(data && data.session); },
     async signOut() { await client.auth.signOut(); },
     async user() {
       const { data } = await client.auth.getUser();

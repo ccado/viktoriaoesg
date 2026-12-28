@@ -83,7 +83,7 @@ test('eingeschleuster Code in Anfragen und Inhalten wird nur angezeigt', async (
   const x = '"><img src=x onerror="window.boese=1">';
   const s = await start(page, { angemeldet: true, inhalt: inhalt({ news: [{ id: x, slug: x, title: x, category: x, date: x }] }), db: { submissions: [antrag({ name: x, type: x, dept: x, status: x, created_at: x, payload: { [x]: x } })] } });
   await offen(page, '#anfragen');
-  await page.click('[data-sub]'); await page.waitForTimeout(100); await page.click('#mClose');
+  await page.click('[data-tab=archiv]'); await page.click('[data-sub]'); await page.waitForTimeout(100); await page.click('#mClose');
   await page.evaluate(() => { location.hash = 'news'; }); await page.click('[data-edit]'); await page.waitForTimeout(100);
   expect(await page.evaluate(() => window.boese)).toBeUndefined();
   expect(s.fehler).toEqual([]);
@@ -97,7 +97,7 @@ test('Antrag als Mitglied übernehmen, nur einmal möglich', async ({ page }) =>
   expect(s.db.members[0]).toMatchObject({ dept: 'boxen', first_name: 'Neu', birthdate: '2000-01-01' });
   expect(s.db.submissions[0]).toMatchObject({ status: 'angenommen', member_id: 'neu-1' });
   await expect(page.locator('#aText')).toHaveValue(/herzlich willkommen/);
-  await page.click('#mCancel'); await page.click('[data-sub]');
+  await page.click('#mCancel'); await page.click('[data-tab=archiv]'); await page.click('[data-sub]');
   await expect(page.locator('#mTake')).toHaveCount(0);
 });
 test('Nur-Lesen-Zugang hat keine Knöpfe zum Ändern', async ({ page }) => {
@@ -110,9 +110,11 @@ test('Nur-Lesen-Zugang hat keine Knöpfe zum Ändern', async ({ page }) => {
 test('Bearbeitete löschen fragt nach und lässt neue Anfragen stehen', async ({ page }) => {
   const s = await start(page, { angemeldet: true, db: { submissions: [antrag(), antrag({ id: 's2', status: 'abgelehnt' }), antrag({ id: 's3', status: 'angenommen' }), antrag({ id: 's4', status: 'angenommen', member_id: 'm' })] } });
   await offen(page, '#anfragen');
+  await expect(page.locator('#clearDone')).toHaveCount(0);
+  await page.click('[data-tab=archiv]');
   page.once('dialog', (d) => d.dismiss()); await page.click('#clearDone');
   expect(s.db.submissions).toHaveLength(4);
-  page.once('dialog', (d) => { expect(d.message()).toContain('2 bearbeitete'); expect(d.message()).toContain('1 angenommene'); d.accept(); }); await page.click('#clearDone');
+  page.once('dialog', (d) => { expect(d.message()).toContain('2 Anfragen aus dem Archiv'); expect(d.message()).toContain('1 angenommene'); d.accept(); }); await page.click('#clearDone');
   await expect.poll(() => s.db.submissions.map((x) => x.id)).toEqual(['s1', 's3']);
 });
 test('Import: kaputte Datei ändert nichts, gültige landet in der Datenbank, Anfragen bleiben unberührt', async ({ page }) => {
@@ -273,9 +275,12 @@ test('Anfragen: passende Knöpfe, Erledigte unten, wieder öffnen möglich', asy
   await expect(page.locator('#modal')).toContainText('nur dann eine Nachricht, wenn du diese Mail abschickst');
   expect(s.schreiben('submissions')).toHaveLength(1);
   await page.click('#mCancel');
-  await expect(page.locator('#content tbody tr').last()).toContainText('Pia Probe');
+  await expect(zeile('Pia Probe')).toHaveCount(0);
+  await page.click('[data-tab=archiv]');
   await expect(zeile('Pia Probe').locator('[data-st]')).toHaveText(['Wieder öffnen']);
   await zeile('Pia Probe').locator('[data-st]').click();
+  await expect(zeile('Pia Probe')).toHaveCount(0);
+  await page.click('[data-tab=neu]');
   await expect(zeile('Pia Probe').locator('.pill')).toHaveText('neu');
   await expect(page.locator('#modal')).toBeHidden();
 });
@@ -298,9 +303,78 @@ test('Bearbeitete löschen: inzwischen geänderte Anfragen bleiben erhalten', as
   const viele = Array.from({ length: 230 }, (_, i) => antrag({ id: 'v' + i, status: 'erledigt', type: 'Probetraining' }));
   const s = await start(page, { angemeldet: true, db: { submissions: [antrag({ id: 'a', status: 'abgelehnt' }), antrag({ id: 'b', status: 'abgelehnt' }), ...viele] } });
   await offen(page, '#anfragen');
+  await page.click('[data-tab=archiv]');
   s.db.submissions[0].status = 'neu'; s.db.submissions[1].status = 'angenommen'; // jemand anderes, nach dem Laden
   page.once('dialog', (d) => d.accept()); await page.click('#clearDone');
   await expect(page.locator('#toast')).toContainText('230 Anfragen gelöscht. 2 blieben erhalten');
   expect(s.db.submissions.map((x) => x.id)).toEqual(['a', 'b']);
   expect(s.schreiben('submissions')).toHaveLength(3);
+});
+test('Suche in den Anfragen', async ({ page }) => {
+  await start(page, { angemeldet: true, db: { submissions: [antrag({ id: 'p', type: 'Probetraining', name: 'Pia Probe', dept: 'Tischtennis' }), antrag()] } });
+  await offen(page, '#anfragen');
+  await page.fill('#subSuche', 'TISCH pia');
+  await expect(page.locator('#content tbody tr:visible')).toHaveCount(1);
+  await page.fill('#subSuche', 'gibtsnicht');
+  await expect(page.locator('#keinTreffer')).toBeVisible();
+});
+test('Abgleich: neue Anfragen erscheinen von allein, offene Fenster bleiben', async ({ page }) => {
+  await page.clock.install();
+  const s = await start(page, { angemeldet: true, db: { submissions: [antrag()] } });
+  await offen(page, '#anfragen');
+  await page.fill('#subSuche', 'neu');
+  s.db.submissions.unshift(antrag({ id: 'z', name: 'Neu Zwei' }));
+  await page.clock.runFor(61000);
+  await expect(page.locator('#toast')).toHaveText('Eine neue Anfrage ist eingegangen');
+  await expect(page.locator('#content tbody tr')).toHaveCount(2);
+  await expect(page.locator('#subSuche')).toBeFocused();
+  await expect(page.locator('#subSuche')).toHaveValue('neu');
+  await page.evaluate(() => { location.hash = 'news'; });
+  await page.click('[data-edit]'); await page.fill('[name=title]', 'In Arbeit');
+  s.db.site_content[0].updated_at = '2026-06-01T00:00:00+00:00'; s.db.site_content[0].data.news[0].title = 'Fremd';
+  s.db.submissions.unshift(antrag({ id: 'y' }));
+  await page.clock.runFor(61000);
+  await expect(page.locator('#nav .count')).toHaveText('3');
+  await expect(page.locator('[name=title]')).toHaveValue('In Arbeit');
+  await page.click('#mSave');
+  await expect(page.locator('#toast')).toContainText('Jemand anderes');
+  await page.click('#mCancel');
+  s.db.site_content[0].updated_at = '2026-07-01T00:00:00+00:00'; s.db.site_content[0].data.news[0].title = 'Fremd 2';
+  await page.clock.runFor(61000);
+  await expect(page.locator('.t-title').first()).toHaveText('Fremd 2');
+});
+test('Abgleich: langsame Antwort macht eigene Änderungen nicht rückgängig', async ({ page }) => {
+  await page.clock.install();
+  let halten = false, frei = [];
+  const s = await start(page, { angemeldet: true, db: { submissions: [antrag()] }, antwort: async ({ methode, pfad, s: z }) => {
+    if (!halten || methode !== 'GET' || !/submissions|site_content/.test(pfad)) return;
+    const alt = JSON.parse(JSON.stringify(z.db[pfad.split('/').pop()]));
+    await new Promise((r) => frei.push(r));
+    return { status: 200, body: alt };
+  } });
+  // Mitglied übernehmen, während der Abgleich noch läuft
+  await offen(page, '#anfragen');
+  halten = true; await page.clock.runFor(61000); await expect.poll(() => frei.length).toBe(2); halten = false;
+  await page.click('[data-sub]'); await page.click('#mTake');
+  await expect(page.locator('#toast')).toHaveText('Als Mitglied angelegt');
+  frei.forEach((f) => f()); frei = [];
+  await page.click('#mCancel'); await page.waitForTimeout(200);
+  await expect(page.locator('[data-tab=neu] span')).toHaveText('0');
+  // Dasselbe mit einem News-Titel
+  await page.evaluate(() => { location.hash = 'news'; });
+  halten = true; await page.clock.runFor(61000); await expect.poll(() => frei.length).toBe(2); halten = false;
+  await page.click('[data-edit]'); await page.fill('[name=title]', 'Mein neuer Titel'); await page.click('#mSave');
+  await expect(page.locator('#modal')).toBeHidden();
+  frei.forEach((f) => f()); await page.waitForTimeout(200);
+  await expect(page.locator('.t-title').first()).toHaveText('Mein neuer Titel');
+  expect(s.db.members).toHaveLength(1);
+});
+test('Abgleich: abgelaufene Anmeldung leert die Liste nicht', async ({ page }) => {
+  await page.clock.install();
+  const s = await start(page, { angemeldet: true, db: { submissions: [antrag()] } });
+  await offen(page, '#anfragen');
+  await page.evaluate(() => localStorage.clear()); s.db.submissions = [];
+  await page.clock.runFor(61000);
+  await expect(page.locator('#toast')).toContainText('nicht mehr angemeldet');
+  await expect(page.locator('#content tbody tr')).toHaveCount(1);
 });

@@ -66,7 +66,6 @@ td.actions button{margin-left:6px}
 .pill.neu{background:#fdecee;color:var(--a-brand)}
 .pill.angenommen{background:#e7f5ee;color:var(--a-ok)}
 .pill.erledigt{background:#e7f5ee;color:var(--a-ok)}
-tr.fertig td:not(.actions){opacity:.62}
 .pill.abgelehnt{background:#f1f3f6;color:var(--a-ink-soft)}
 .pill.wartet{background:#fdf3e3;color:var(--a-warn)}
 .avatar{width:34px;height:34px;border-radius:50%;background:var(--a-accent);color:#fff;display:inline-grid;place-items:center;font-family:var(--disp);font-weight:700;margin-right:10px;vertical-align:middle}
@@ -163,3 +162,10 @@ tr.fertig td:not(.actions){opacity:.62}
 .detail dd{overflow-wrap:anywhere}
 .btn:disabled{opacity:.55;cursor:default}
 .sheet__head h2{min-width:0;overflow-wrap:anywhere}
+.filter{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:14px}
+.tabs{display:flex;gap:6px;background:#e9edf4;padding:4px;border-radius:9px}
+.tabs button{border:0;background:none;padding:9px 16px;border-radius:7px;font:inherit;font-weight:600;font-size:14.5px;color:var(--a-ink-soft);cursor:pointer}
+.tabs button.active{background:#fff;color:var(--a-ink);box-shadow:0 1px 3px rgba(16,24,38,.14)}
+.tabs span{font-size:12.5px;font-weight:600;margin-left:4px;opacity:.75}
+.filter input{flex:1 1 240px;max-width:380px;font:inherit;font-size:15px;padding:10px 13px;border:1px solid var(--a-line);border-radius:7px;background:#fff}
+.filter input:focus-visible,.tabs button:focus-visible{outline:2px solid var(--a-accent);outline-offset:1px}

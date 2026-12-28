@@ -333,22 +333,86 @@
     setStatus(b.dataset.id, b.dataset.st).then((ok) => { if (!ok) root.querySelectorAll('[data-st]').forEach((x) => { x.disabled = false; }); });
   }));
 
+  /* Offene Anfragen stehen unter "Neue", alles Bearbeitete im Archiv. Gelöscht wird nichts von allein. */
+  let subTab = 'neu';
+  let subSuche = '';
+  let abgleichZeit = null;
   function anfragen() {
-    // Offene zuerst, innerhalb der Gruppen die neuesten oben
-    const liste = subs.filter((s) => s.status === 'neu').concat(subs.filter((s) => s.status !== 'neu'));
-    const offen = subs.filter((s) => s.status === 'neu').length;
-    const rows = liste.map((s) => `<tr${s.status === 'neu' ? '' : ' class="fertig"'}>
+    const offen = subs.filter((s) => s.status === 'neu'), archiv = subs.filter((s) => s.status !== 'neu');
+    const liste = subTab === 'neu' ? offen : archiv;
+    const reiter = (k, text, n) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${subTab === k}" class="${subTab === k ? 'active' : ''}">${text} <span>${n}</span></button>`;
+    const rows = liste.map((s) => `<tr data-suche="${esc([s.name, s.email, s.phone, s.type, s.dept, s.team, dtt(s.createdAt), s.status].filter(Boolean).join(' ').toLowerCase())}">
       <td>${dtt(s.createdAt)}</td>
-      <td><span class="t-title">${s.type === 'Mitgliedsantrag' ? '★ ' : ''}${esc(s.type)}</span><span class="t-sub">${esc(s.dept || '')}${s.team ? ' · ' + esc(s.team) : ''}</span></td>
+      <td><span class="t-title">${istAntrag(s) ? '★ ' : ''}${esc(s.type)}</span><span class="t-sub">${esc(s.dept || '')}${s.team ? ' · ' + esc(s.team) : ''}</span></td>
       <td><span class="t-title">${esc(s.name)}</span><span class="t-sub">${esc(s.email)}${s.phone ? ' · ' + esc(s.phone) : ''}</span></td>
       <td>${statusPille(s.status)}</td>
       <td class="actions">
         <button class="btn sm ghost" data-sub="${esc(s.id)}">Ansehen</button>
         ${statusKnoepfe(s, true)}
       </td></tr>`).join('');
-    return `<div class="head"><div><h1>Anfragen & Anmeldungen</h1><p>${offen} offen · ${subs.length - offen} bearbeitet</p></div>
-      ${canEdit() ? '<button class="btn ghost" id="clearDone">Bearbeitete löschen</button>' : ''}</div>
-      <div class="card">${subs.length ? table(['Eingang', 'Anliegen', 'Person', 'Status', ''], rows) : '<div class="empty">Noch keine Anfragen eingegangen.</div>'}</div>`;
+    return `<div class="head"><div><h1>Anfragen & Anmeldungen</h1><p>Aktualisiert sich von allein<span id="abgleichZeit">${abgleichZeit ? ', zuletzt um ' + abgleichZeit + ' Uhr' : ''}</span></p></div>
+      ${canEdit() && subTab === 'archiv' && archiv.length ? '<button class="btn ghost" id="clearDone">Archiv leeren</button>' : ''}</div>
+      <div class="filter"><div class="tabs" role="tablist">${reiter('neu', 'Neue', offen.length)}${reiter('archiv', 'Archiv', archiv.length)}</div>
+        <input id="subSuche" type="search" aria-label="Anfragen durchsuchen" placeholder="Suchen: Name, E-Mail, Abteilung" value="${esc(subSuche)}" /></div>
+      <div class="card">${liste.length ? table(['Eingang', 'Anliegen', 'Person', 'Status', ''], rows)
+        : `<div class="empty">${subTab === 'neu' ? 'Keine offenen Anfragen.' : 'Das Archiv ist leer. Bearbeitete Anfragen landen hier.'}</div>`}<div class="empty" id="keinTreffer" hidden>Nichts gefunden.</div></div>`;
+  }
+  function wireAnfragen(c) {
+    c.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { subTab = b.dataset.tab; render(); }));
+    const feld = el('subSuche');
+    if (!feld) return;
+    const filtern = () => {
+      subSuche = feld.value;
+      const woerter = subSuche.toLowerCase().split(/\s+/).filter(Boolean);
+      let sichtbar = 0;
+      const zeilen = c.querySelectorAll('tr[data-suche]');
+      zeilen.forEach((z) => { z.hidden = !woerter.every((w) => z.dataset.suche.indexOf(w) >= 0); if (!z.hidden) sichtbar++; });
+      el('keinTreffer').hidden = sichtbar > 0 || !zeilen.length;
+    };
+    feld.addEventListener('input', filtern);
+    filtern();
+  }
+
+  /* Abgleich mit der Datenbank: jede Minute und beim Zurückkehren in den Tab.
+     Offene Fenster und Formulare werden dabei nie neu gezeichnet. */
+  let gleichtAb = false;
+  /* Eigene Änderungen an Anfragen: währenddessen kein Abgleich, eine vorher gestartete Antwort wird verworfen */
+  let schreibt = 0, stempel = 0;
+  async function anfragenAendern(arbeit) {
+    schreibt++; stempel++;
+    try { return await arbeit(); } finally { schreibt--; stempel++; }
+  }
+  async function abgleich() {
+    if (gleichtAb || speichert || schreibt || document.hidden) return;
+    gleichtAb = true;
+    try {
+      // Ohne Sitzung liefert die Datenbank leere Listen statt eines Fehlers
+      if (!(await DB.angemeldet())) { toast('Du bist nicht mehr angemeldet. Bitte die Seite neu laden und neu anmelden.'); return; }
+      const stempelVorher = stempel, standVorher = DB.stand;
+      const [liste, inhalt] = await Promise.all([DB.listSubmissions(), DB.peekContent()]);
+      const fensterOffen = !el('modal') || !el('modal').hidden;
+      if (liste && !schreibt && stempel === stempelVorher) {
+        const bekannt = new Set(subs.map((s) => s.id));
+        const neue = liste.filter((s) => s.status === 'neu' && !bekannt.has(s.id)).length;
+        const anders = JSON.stringify(liste) !== JSON.stringify(subs);
+        subs = liste;
+        abgleichZeit = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+        nav();
+        if (!fensterOffen && anders && (view === 'anfragen' || view === 'dashboard')) {
+          const suchtGerade = document.activeElement && document.activeElement.id === 'subSuche';
+          render();
+          if (suchtGerade) { const f = el('subSuche'); f.focus(); f.setSelectionRange(f.value.length, f.value.length); }
+        }
+        if (el('abgleichZeit')) el('abgleichZeit').textContent = ', zuletzt um ' + abgleichZeit + ' Uhr';
+        if (neue) toast(neue === 1 ? 'Eine neue Anfrage ist eingegangen' : neue + ' neue Anfragen sind eingegangen');
+      }
+      // Inhalte nur übernehmen, wenn gerade nichts bearbeitet wird, sonst greift der Schutz beim Speichern
+      if (inhalt && inhalt.content && DB.stand === standVorher && inhalt.stand !== DB.stand && !fensterOffen && !speichert && view !== 'settings') {
+        DB.stand = inhalt.stand;
+        S.save(inhalt.content); C = S.load();
+        if (COLLECTIONS[view] || view === 'pages' || view === 'kalender' || view === 'dashboard') render();
+      }
+    } finally { gleichtAb = false; }
   }
 
   function collection(cfg) {
@@ -1038,7 +1102,7 @@
        ${canEdit() && istAntrag(s) && s.status !== 'abgelehnt' && !s.member_id && DB.features.intern ? '<button class="btn" type="button" id="mTake">Als Mitglied übernehmen</button>' : ''}`);
     wireStatus(el('modal'));
     el('mMail').addEventListener('click', () => antwort(s, s.status));
-    if (el('mTake')) el('mTake').addEventListener('click', async () => {
+    if (el('mTake')) el('mTake').addEventListener('click', () => anfragenAendern(async () => {
       const p = pay || {};
       const dep = C.depts.find((x) => x.name === s.dept || x.slug === s.dept);
       if (!dep) { toast('Die Abteilung im Antrag ist unbekannt. Bitte das Mitglied von Hand anlegen.'); return; }
@@ -1068,16 +1132,19 @@
       closeModal(); render();
       if (st.ok) antwort(s, 'angenommen');
       toast(st.ok ? 'Als Mitglied angelegt' : 'Mitglied ist angelegt, die Anfrage ließ sich aber nicht aktualisieren: ' + st.error);
-    });
+    }));
   }
 
   /* Der Status ist nur intern. Danach öffnet sich ein Antwortentwurf, verschickt wird er von Hand. */
   const STATUS_TEXT = { neu: 'Anfrage wieder geöffnet', angenommen: 'Antrag angenommen', abgelehnt: 'Antrag abgelehnt', erledigt: 'Als erledigt markiert' };
   async function setStatus(id, st) {
     const s = subs.find((x) => x.id === id);
-    const res = await DB.setStatus(id, st);
+    const res = await anfragenAendern(async () => {
+      const r = await DB.setStatus(id, st);
+      if (r.ok) subs = (await DB.listSubmissions()) || subs;
+      return r;
+    });
     if (!res.ok) { toast('Nicht gespeichert: ' + res.error); return false; }
-    subs = (await DB.listSubmissions()) || subs;
     closeModal(); render();
     if (st !== 'neu' && s) antwort(s, st);
     toast(STATUS_TEXT[st]);
@@ -1171,6 +1238,7 @@
     c.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => { view = b.dataset.go; location.hash = view; render(); }));
     c.querySelectorAll('[data-sub]').forEach((b) => b.addEventListener('click', () => showSub(b.dataset.sub)));
     wireStatus(c);
+    if (view === 'anfragen') wireAnfragen(c);
     c.querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => editPage(b.dataset.page)));
 
     const cfg = COLLECTIONS[view];
@@ -1327,9 +1395,12 @@
       const weg = bearbeitet.filter((s) => !(istAntrag(s) && s.status === 'angenommen' && !s.member_id)).map((s) => s.id);
       const hinweis = behalten ? `\n\n${behalten} angenommene Mitgliedsanträge bleiben erhalten, weil sie noch nicht als Mitglied übernommen sind.` : '';
       if (!weg.length) { toast(behalten ? 'Nichts zu löschen. Angenommene Anträge bitte zuerst als Mitglied übernehmen.' : 'Es gibt keine bearbeiteten Anfragen'); return; }
-      if (!confirm(`${weg.length} bearbeitete Anfragen endgültig löschen? Das lässt sich nicht rückgängig machen.${hinweis}`)) return;
-      const res = await DB.removeSubmissions(weg);
-      subs = (await DB.listSubmissions()) || subs;
+      if (!confirm(`${weg.length} Anfragen aus dem Archiv endgültig löschen? Das lässt sich nicht rückgängig machen.${hinweis}`)) return;
+      const res = await anfragenAendern(async () => {
+        const r = await DB.removeSubmissions(weg);
+        subs = (await DB.listSubmissions()) || subs;
+        return r;
+      });
       render();
       toast(!res.ok ? 'Nicht vollständig gelöscht: ' + res.error
         : res.anzahl < weg.length ? `${res.anzahl} Anfragen gelöscht. ${weg.length - res.anzahl} blieben erhalten, weil sie inzwischen geändert wurden.`
@@ -1373,6 +1444,8 @@
     subs = liste || []; profiles = p || []; invites = i || []; requests = r || [];
     internRows = { members: mitglieder || [], internal_docs: dokumente || [], tasks: aufgaben || [] };
     shell(); render();
+    setInterval(abgleich, 60000);
+    document.addEventListener('visibilitychange', abgleich);
     if (!liste) toast('Die Anfragen konnten nicht geladen werden. Bitte neu laden.');
   }
   boot();
