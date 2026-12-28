@@ -100,7 +100,7 @@ tr.fertig td:not(.actions){opacity:.62}
 .login__box h1{font-family:var(--disp);font-size:28px;font-weight:700}
 .login__box p{font-size:14px;color:var(--a-ink-soft)}
 .login__err{color:var(--a-brand);font-size:13.5px;min-height:1em}
-.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--a-side);color:#fff;padding:12px 20px;border-radius:999px;font-size:14px;z-index:60;box-shadow:0 14px 30px -10px rgba(0,0,0,.4)}
+.toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:var(--a-side);color:#fff;padding:12px 20px;border-radius:999px;font-size:14px;z-index:60;box-shadow:0 14px 30px -10px rgba(0,0,0,.4)}
 .toast[hidden]{display:none}
 
 @media (max-width:900px){.layout{grid-template-columns:1fr}.side{position:static;height:auto}.side__nav{display:flex;flex-wrap:wrap;padding:8px}.side__nav button{width:auto;border-left:0;border-bottom:3px solid transparent;padding:9px 14px}.side__nav button.active{border-left:0;border-bottom-color:var(--a-brand)}.content{padding:20px}.grid2{grid-template-columns:1fr}}
@@ -162,3 +162,4 @@ tr.fertig td:not(.actions){opacity:.62}
 .modal{grid-template-columns:minmax(0,1fr)}
 .detail dd{overflow-wrap:anywhere}
 .btn:disabled{opacity:.55;cursor:default}
+.sheet__head h2{min-width:0;overflow-wrap:anywhere}

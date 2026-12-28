@@ -108,12 +108,12 @@ test('Nur-Lesen-Zugang hat keine Knöpfe zum Ändern', async ({ page }) => {
   await expect(page.locator('#modal [data-st], #mTake')).toHaveCount(0);
 });
 test('Bearbeitete löschen fragt nach und lässt neue Anfragen stehen', async ({ page }) => {
-  const s = await start(page, { angemeldet: true, db: { submissions: [antrag(), antrag({ id: 's2', status: 'abgelehnt' })] } });
+  const s = await start(page, { angemeldet: true, db: { submissions: [antrag(), antrag({ id: 's2', status: 'abgelehnt' }), antrag({ id: 's3', status: 'angenommen' }), antrag({ id: 's4', status: 'angenommen', member_id: 'm' })] } });
   await offen(page, '#anfragen');
   page.once('dialog', (d) => d.dismiss()); await page.click('#clearDone');
-  expect(s.db.submissions).toHaveLength(2);
-  page.once('dialog', (d) => d.accept()); await page.click('#clearDone');
-  await expect.poll(() => s.db.submissions.map((x) => x.id)).toEqual(['s1']);
+  expect(s.db.submissions).toHaveLength(4);
+  page.once('dialog', (d) => { expect(d.message()).toContain('2 bearbeitete'); expect(d.message()).toContain('1 angenommene'); d.accept(); }); await page.click('#clearDone');
+  await expect.poll(() => s.db.submissions.map((x) => x.id)).toEqual(['s1', 's3']);
 });
 test('Import: kaputte Datei ändert nichts, gültige landet in der Datenbank, Anfragen bleiben unberührt', async ({ page }) => {
   const s = await start(page, { angemeldet: true });
@@ -285,6 +285,8 @@ test('Antwort: Platzhalter müssen ergänzt sein, Text landet vollständig im Ma
   await page.click('[data-st=abgelehnt]');
   await page.click('#aOpen');
   await expect(page.locator('#toast')).toContainText('eckigen Klammern');
+  await page.fill('#aText', 'ä'.repeat(1000)); await page.click('#aOpen');
+  await expect(page.locator('#toast')).toContainText('zu lang');
   await page.fill('#aText', 'Hallo & tschüss\nZeile 2?');
   // Die Adresse abfangen, im Test gibt es kein Mailprogramm
   await page.evaluate(() => navigation.addEventListener('navigate', (e) => { window.ziel = e.destination.url; }));

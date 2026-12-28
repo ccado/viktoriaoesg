@@ -1100,7 +1100,7 @@
 
   function antwort(s, st) {
     const e = entwurf(s, st);
-    openModal('Antwort an ' + s.name, `<p class="t-sub" style="margin-bottom:16px">Die Person bekommt nur dann eine Nachricht, wenn du diese Mail abschickst. Bitte die Stellen in eckigen Klammern ergänzen.</p>
+    openModal('Antwort an ' + s.name, `<p style="margin-bottom:16px;color:var(--a-ink-soft)">Die Person bekommt nur dann eine Nachricht, wenn du diese Mail abschickst. Bitte die Stellen in eckigen Klammern ergänzen.</p>
       <div class="field"><label for="aTo">An</label><input id="aTo" value="${esc(s.email)}" readonly /></div>
       <div class="field"><label for="aSub">Betreff</label><input id="aSub" value="${esc(e.betreff)}" /></div>
       <div class="field"><label for="aText">Nachricht</label><textarea id="aText" style="min-height:260px">${esc(e.text)}</textarea></div>`,
@@ -1120,7 +1120,10 @@
     el('aOpen').addEventListener('click', () => {
       if (!/^[^\s@<>"?&]+@[^\s@<>"?&]+$/.test(String(s.email || ''))) { toast('Die E-Mail-Adresse ist ungültig'); return; }
       if (!fertig()) return;
-      location.href = `mailto:${encodeURIComponent(s.email).replace('%40', '@')}?subject=${encodeURIComponent(el('aSub').value)}&body=${encodeURIComponent(el('aText').value.replace(/\r?\n/g, '\r\n'))}`;
+      const ziel = `mailto:${encodeURIComponent(s.email).replace('%40', '@')}?subject=${encodeURIComponent(el('aSub').value)}&body=${encodeURIComponent(el('aText').value.replace(/\r?\n/g, '\r\n'))}`;
+      // Windows öffnet sehr lange Mail-Links nicht
+      if (ziel.length > 1900) { toast('Der Text ist für das Mailprogramm zu lang. Bitte „Text kopieren“ nutzen und in eine neue Mail einfügen.'); return; }
+      location.href = ziel;
     });
   }
 
@@ -1318,10 +1321,14 @@
 
     const cd = el('clearDone');
     if (cd) cd.addEventListener('click', async () => {
-      const fertig = subs.filter((s) => s.status !== 'neu').length;
-      if (!fertig) { toast('Es gibt keine bearbeiteten Anfragen'); return; }
-      if (!confirm(`${fertig} bearbeitete Anfragen endgültig löschen? Das lässt sich nicht rückgängig machen.`)) return;
-      const res = await DB.removeProcessed();
+      const bearbeitet = subs.filter((s) => s.status !== 'neu');
+      // Angenommene Anträge ohne Mitglied behalten, sonst gingen Adresse und Bankdaten verloren
+      const behalten = bearbeitet.filter((s) => istAntrag(s) && s.status === 'angenommen' && !s.member_id).length;
+      const weg = bearbeitet.filter((s) => !(istAntrag(s) && s.status === 'angenommen' && !s.member_id)).map((s) => s.id);
+      const hinweis = behalten ? `\n\n${behalten} angenommene Mitgliedsanträge bleiben erhalten, weil sie noch nicht als Mitglied übernommen sind.` : '';
+      if (!weg.length) { toast(behalten ? 'Nichts zu löschen. Angenommene Anträge bitte zuerst als Mitglied übernehmen.' : 'Es gibt keine bearbeiteten Anfragen'); return; }
+      if (!confirm(`${weg.length} bearbeitete Anfragen endgültig löschen? Das lässt sich nicht rückgängig machen.${hinweis}`)) return;
+      const res = await DB.removeSubmissions(weg);
       if (!res.ok) { toast('Nicht gelöscht: ' + res.error); return; }
       subs = (await DB.listSubmissions()) || [];
       render(); toast('Bearbeitete Anfragen gelöscht');

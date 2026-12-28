@@ -45,7 +45,7 @@ async function start(page, opt = {}) {
     const name = url.pathname.split('/').pop(), t = db[name];
     if (!t) return json(404, { message: 'unbekannt' });
     const passt = (z) => [...url.searchParams].every(([k, v]) => ['select', 'order', 'limit', 'columns', 'on_conflict'].includes(k)
-      || (v.startsWith('eq.') ? String(z[k]) === v.slice(3) : v.startsWith('neq.') ? String(z[k]) !== v.slice(4) : true));
+      || (v.startsWith('eq.') ? String(z[k]) === v.slice(3) : v.startsWith('neq.') ? String(z[k]) !== v.slice(4) : v.startsWith('in.') ? v.slice(4, -1).split(',').map((x) => x.replace(/"/g, '')).includes(String(z[k])) : true));
     const zurueck = /return=representation/.test(req.headers().prefer || '');
     if (req.method() === 'GET') return json(200, t.filter(passt));
     if (req.method() === 'POST') { const neu = [].concat(daten).map((x) => ({ id: 'neu-' + (t.length + 1), ...x })); t.push(...neu); return json(201, zurueck ? neu : undefined); }

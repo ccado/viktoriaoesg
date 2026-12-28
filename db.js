@@ -85,8 +85,8 @@
       if (error) return { ok: false, error: error.message };
       return data && data.length ? { ok: true } : { ok: false, error: 'Keine Berechtigung oder Anfrage nicht mehr vorhanden' };
     },
-    async removeProcessed() {
-      const { error } = await client.from('submissions').delete().neq('status', 'neu');
+    async removeSubmissions(ids) {
+      const { error } = await client.from('submissions').delete().in('id', ids);
       return error ? { ok: false, error: error.message } : { ok: true };
     },
 
