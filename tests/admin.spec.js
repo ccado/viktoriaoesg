@@ -294,3 +294,13 @@ test('Antwort: Platzhalter müssen ergänzt sein, Text landet vollständig im Ma
   await expect.poll(() => page.evaluate(() => window.ziel || '')).toContain('mailto:neu@test.invalid?subject=Dein%20Mitgliedsantrag');
   expect(await page.evaluate(() => window.ziel)).toContain('body=Hallo%20%26%20tsch%C3%BCss%0D%0AZeile%202%3F');
 });
+test('Bearbeitete löschen: inzwischen geänderte Anfragen bleiben erhalten', async ({ page }) => {
+  const viele = Array.from({ length: 230 }, (_, i) => antrag({ id: 'v' + i, status: 'erledigt', type: 'Probetraining' }));
+  const s = await start(page, { angemeldet: true, db: { submissions: [antrag({ id: 'a', status: 'abgelehnt' }), antrag({ id: 'b', status: 'abgelehnt' }), ...viele] } });
+  await offen(page, '#anfragen');
+  s.db.submissions[0].status = 'neu'; s.db.submissions[1].status = 'angenommen'; // jemand anderes, nach dem Laden
+  page.once('dialog', (d) => d.accept()); await page.click('#clearDone');
+  await expect(page.locator('#toast')).toContainText('230 Anfragen gelöscht. 2 blieben erhalten');
+  expect(s.db.submissions.map((x) => x.id)).toEqual(['a', 'b']);
+  expect(s.schreiben('submissions')).toHaveLength(3);
+});

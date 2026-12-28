@@ -1329,9 +1329,11 @@
       if (!weg.length) { toast(behalten ? 'Nichts zu löschen. Angenommene Anträge bitte zuerst als Mitglied übernehmen.' : 'Es gibt keine bearbeiteten Anfragen'); return; }
       if (!confirm(`${weg.length} bearbeitete Anfragen endgültig löschen? Das lässt sich nicht rückgängig machen.${hinweis}`)) return;
       const res = await DB.removeSubmissions(weg);
-      if (!res.ok) { toast('Nicht gelöscht: ' + res.error); return; }
-      subs = (await DB.listSubmissions()) || [];
-      render(); toast('Bearbeitete Anfragen gelöscht');
+      subs = (await DB.listSubmissions()) || subs;
+      render();
+      toast(!res.ok ? 'Nicht vollständig gelöscht: ' + res.error
+        : res.anzahl < weg.length ? `${res.anzahl} Anfragen gelöscht. ${weg.length - res.anzahl} blieben erhalten, weil sie inzwischen geändert wurden.`
+        : `${res.anzahl} bearbeitete Anfragen gelöscht`);
     });
     const sf = el('setForm');
     if (sf) {
