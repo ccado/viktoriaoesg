@@ -34,6 +34,9 @@ test('Datenbankadresse und Content-Security-Policy passen zusammen', () => {
 });
 test('Startseite bleibt schlank', () => {
   assert.ok(fs.statSync(path.join(w, 'logo.png')).size < 60000, 'Logo zu groß');
+  const skripte = [...lies('index.html').matchAll(/<script[^>]+src="([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(!skripte.some((f) => f.startsWith('vendor/')), 'Die Website braucht keine Bibliothek');
+  assert.ok(skripte.reduce((n, f) => n + fs.statSync(path.join(w, f)).size, 0) < 100000, 'Skripte der Website zu groß');
 });
 test('ausgelieferte Supabase-Bibliothek ist unverändert', () => {
   const version = JSON.parse(lies('package.json')).devDependencies['@supabase/supabase-js'];

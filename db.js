@@ -1,5 +1,5 @@
 /* Datenzugriff auf Supabase.
-   Wird von site.js (Website) und admin.js (Admin-Bereich) genutzt. */
+   Nur für den Admin-Bereich (admin.js), die Website nutzt website-daten.js. */
 (function () {
   const cfg = window.OSG_SUPABASE || {};
   const configured = !!(cfg.url && cfg.anonKey && window.supabase);
@@ -9,8 +9,6 @@
   const anhang = new URLSearchParams(location.hash.slice(1));
   const recovery = anhang.get('type') === 'recovery' && anhang.has('access_token');
   const linkFehler = anhang.has('error_code') || anhang.has('error_description');
-  /* Landet der Link auf der Website statt im Admin-Bereich, dorthin weiterleiten */
-  if ((recovery || linkFehler) && !/\/admin(\.html)?$/.test(location.pathname)) { location.replace('admin.html' + location.hash); return; }
   let client = null;
   if (configured) {
     client = window.supabase.createClient(cfg.url, cfg.anonKey, {
@@ -48,7 +46,6 @@
         return { ok: true, content: data.data && Object.keys(data.data).length ? data.data : null };
       } catch (e) { return { ok: false, error: String(e && e.message || e) }; }
     },
-    async fetchContent() { return (await DB.loadContent()).content || null; },
     /* Speichert nur, wenn seit dem Laden niemand anders gespeichert hat */
     async saveContent(content) {
       if (!DB.stand) return { ok: false, error: 'Bitte die Seite neu laden' };
@@ -64,16 +61,6 @@
     },
 
     /* ----- Anfragen ----- */
-    async addSubmission(s) {
-      if (!configured) return { ok: false, error: 'Keine Verbindung zur Datenbank' };
-      const row = {
-        type: s.type || null, dept: s.dept || null, team: s.team || null, name: s.name, birth: s.birth || null,
-        email: s.email, phone: s.phone || null, message: s.message || null, status: 'neu'
-      };
-      if (s.payload && Object.keys(s.payload).length) row.payload = s.payload;
-      const { error } = await client.from('submissions').insert([row]);
-      return error ? { ok: false, error: error.message } : { ok: true };
-    },
     async listSubmissions() {
       const { data, error } = await client.from('submissions').select('*').order('created_at', { ascending: false });
       if (error) { console.warn('Anfragen konnten nicht geladen werden:', error.message); return null; }

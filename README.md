@@ -12,8 +12,10 @@ Supabase, der Browser spricht direkt mit der Datenbank. Die Rechte regelt die Da
 | `styles.css` | Design der Website |
 | `content.js` | **Inhalte + Store** (Startwerte, Speichern, Anfragen) |
 | `admin.html` / `admin.js` / `admin.css` | Admin-Bereich |
-| `db.js` / `supabase-config.js` | Datenzugriff und Verbindungsdaten |
-| `vendor/` | Supabase-Bibliothek, selbst ausgeliefert |
+| `website-daten.js` | Datenzugriff der Website (Inhalte lesen, Anfragen senden) |
+| `db.js` | Datenzugriff des Admin-Bereichs |
+| `supabase-config.js` | Verbindungsdaten |
+| `vendor/` | Supabase-Bibliothek, selbst ausgeliefert, nur für den Admin-Bereich |
 | `fonts/` | Schriften, selbst ausgeliefert |
 
 ## Seiten
@@ -72,7 +74,7 @@ ausführen.
 Der API-Key liegt in der Tabelle `private_settings`, die per RLS ohne Policy komplett
 gesperrt ist und über die öffentliche API nicht gelesen werden kann.
 
-Dateien dafür: `supabase.sql` (Schema), `supabase-config.js` (Zugangsdaten), `db.js` (Datenzugriff).
+Dateien dafür: `supabase.sql` (Schema), `supabase-config.js` (Zugangsdaten), `website-daten.js` und `db.js` (Datenzugriff).
 
 ## Zugänge und Rechte
 

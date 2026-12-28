@@ -68,7 +68,6 @@ test('Kontakt: Doppelklick ergibt genau einen Eintrag', async ({ page }) => {
   expect(s.db.submissions[0]).toMatchObject({ name: 'Test Person', status: 'neu' });
 });
 for (const [name, opt] of Object.entries({
-  'ohne Bibliothek': { ohneBibliothek: true },
   'Datenbank meldet Fehler': { antwort: ({ methode }) => methode === 'POST' && { status: 500, body: { message: 'x' } } },
   'keine Verbindung': { antwort: ({ methode }) => methode === 'POST' && 'abbruch' }
 })) test(`Antrag, ${name}: Fehler statt Danke, Eingaben bleiben, nichts im Browser gespeichert`, async ({ page }) => {
@@ -157,3 +156,9 @@ for (const h of ['#/', '#/verein', '#/mannschaften', '#/kontakt', '#/mitglied-we
     const r = await new Axe({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
     expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ') + ' ' + ((n.any[0] || {}).message || '')).join(' | ')}`)).toEqual([]);
   });
+test('Datenbank nicht erreichbar: mitgelieferte Inhalte bleiben sichtbar', async ({ page }) => {
+  const s = await start(page, { antwort: ({ methode }) => methode === 'GET' && 'abbruch' });
+  await page.goto('index.html');
+  await expect(page.locator('#app h1')).toBeVisible();
+  expect(s.fehler).toEqual([]);
+});
