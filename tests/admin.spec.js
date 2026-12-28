@@ -343,3 +343,38 @@ test('Abgleich: neue Anfragen erscheinen von allein, offene Fenster bleiben', as
   await page.clock.runFor(61000);
   await expect(page.locator('.t-title').first()).toHaveText('Fremd 2');
 });
+test('Abgleich: langsame Antwort macht eigene Änderungen nicht rückgängig', async ({ page }) => {
+  await page.clock.install();
+  let halten = false, frei = [];
+  const s = await start(page, { angemeldet: true, db: { submissions: [antrag()] }, antwort: async ({ methode, pfad, s: z }) => {
+    if (!halten || methode !== 'GET' || !/submissions|site_content/.test(pfad)) return;
+    const alt = JSON.parse(JSON.stringify(z.db[pfad.split('/').pop()]));
+    await new Promise((r) => frei.push(r));
+    return { status: 200, body: alt };
+  } });
+  // Mitglied übernehmen, während der Abgleich noch läuft
+  await offen(page, '#anfragen');
+  halten = true; await page.clock.runFor(61000); await expect.poll(() => frei.length).toBe(2); halten = false;
+  await page.click('[data-sub]'); await page.click('#mTake');
+  await expect(page.locator('#toast')).toHaveText('Als Mitglied angelegt');
+  frei.forEach((f) => f()); frei = [];
+  await page.click('#mCancel'); await page.waitForTimeout(200);
+  await expect(page.locator('[data-tab=neu] span')).toHaveText('0');
+  // Dasselbe mit einem News-Titel
+  await page.evaluate(() => { location.hash = 'news'; });
+  halten = true; await page.clock.runFor(61000); await expect.poll(() => frei.length).toBe(2); halten = false;
+  await page.click('[data-edit]'); await page.fill('[name=title]', 'Mein neuer Titel'); await page.click('#mSave');
+  await expect(page.locator('#modal')).toBeHidden();
+  frei.forEach((f) => f()); await page.waitForTimeout(200);
+  await expect(page.locator('.t-title').first()).toHaveText('Mein neuer Titel');
+  expect(s.db.members).toHaveLength(1);
+});
+test('Abgleich: abgelaufene Anmeldung leert die Liste nicht', async ({ page }) => {
+  await page.clock.install();
+  const s = await start(page, { angemeldet: true, db: { submissions: [antrag()] } });
+  await offen(page, '#anfragen');
+  await page.evaluate(() => localStorage.clear()); s.db.submissions = [];
+  await page.clock.runFor(61000);
+  await expect(page.locator('#toast')).toContainText('nicht mehr angemeldet');
+  await expect(page.locator('#content tbody tr')).toHaveCount(1);
+});
