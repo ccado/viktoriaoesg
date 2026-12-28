@@ -1318,91 +1318,70 @@
   }
 
   /* ---------- Render ---------- */
-  function render() {
-    nav();
-    const c = el('content');
-    if (view === 'dashboard') c.innerHTML = dashboard();
-    else if (view === 'anfragen') c.innerHTML = anfragen();
-    else if (view === 'pages') c.innerHTML = pages();
-    else if (view === 'settings') c.innerHTML = settings();
-    else if (view === 'zugaenge') c.innerHTML = zugaenge();
-    else if (view === 'meinerechte') c.innerHTML = meineRechte();
-    else if (view === 'kalender') c.innerHTML = kalender();
-    else if (INTERN[view]) c.innerHTML = internView(view);
-    else if (COLLECTIONS[view]) c.innerHTML = collection(COLLECTIONS[view]);
-    else { view = 'dashboard'; c.innerHTML = dashboard(); }
-
-    c.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => { view = b.dataset.go; location.hash = view; render(); }));
-    c.querySelectorAll('[data-sub]').forEach((b) => b.addEventListener('click', () => showSub(b.dataset.sub)));
-    wireStatus(c);
-    if (view === 'anfragen') wireAnfragen(c);
-    c.querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => editPage(b.dataset.page)));
-
+  function wireInhalte(c) {
     const cfg = COLLECTIONS[view];
-    if (cfg) {
-      const add = el('addBtn');
-      if (add) add.addEventListener('click', () => editItem(cfg, null));
-      c.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => editItem(cfg, C[cfg.key].find((x) => x.id === b.dataset.edit))));
-      c.querySelectorAll('[data-kader]').forEach((b) => b.addEventListener('click', () => kaderEditor(C.teams.find((x) => x.id === b.dataset.kader))));
-      c.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => {
-        if (!confirm('Eintrag wirklich löschen?')) return;
-        aendere((n) => { n[cfg.key] = n[cfg.key].filter((x) => x.id !== b.dataset.del); }, 'Gelöscht');
-      }));
-    }
-    if (INTERN[view]) {
-      const cfg = INTERN[view];
-      const dp = el('deptPick');
-      if (dp) dp.addEventListener('change', () => { internDept = dp.value; internTeam = darfAbteilungsweit(dp.value) ? '__alle' : ''; render(); });
-      const mt = el('modeToggle');
-      if (mt) mt.addEventListener('click', () => { boardMode = boardMode === 'board' ? 'liste' : 'board'; render(); });
-      c.querySelectorAll('[data-move]').forEach((b) => b.addEventListener('click', async () => {
-        const res = await DB.updateRow('tasks', b.dataset.move, { status: b.dataset.to });
-        if (!res.ok) { toast('Fehler: ' + res.error); return; }
-        internRows.tasks = (await DB.rows('tasks', 'due_date')) || internRows.tasks;
-        render(); toast('Verschoben nach ' + b.dataset.to);
-      }));
-      c.querySelectorAll('[data-task]').forEach((card) => {
-        card.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', card.dataset.task); card.classList.add('drag'); });
-        card.addEventListener('dragend', () => card.classList.remove('drag'));
+    const add = el('addBtn');
+    if (add) add.addEventListener('click', () => editItem(cfg, null));
+    c.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => editItem(cfg, C[cfg.key].find((x) => x.id === b.dataset.edit))));
+    c.querySelectorAll('[data-kader]').forEach((b) => b.addEventListener('click', () => kaderEditor(C.teams.find((x) => x.id === b.dataset.kader))));
+    c.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => {
+      if (!confirm('Eintrag wirklich löschen?')) return;
+      aendere((n) => { n[cfg.key] = n[cfg.key].filter((x) => x.id !== b.dataset.del); }, 'Gelöscht');
+    }));
+  }
+
+  async function verschiebeAufgabe(id, status) {
+    const res = await DB.updateRow('tasks', id, { status });
+    if (!res.ok) { toast('Fehler: ' + res.error); return; }
+    internRows.tasks = (await DB.rows('tasks', 'due_date')) || internRows.tasks;
+    render(); toast('Verschoben nach ' + status);
+  }
+
+  function wireIntern(c) {
+    const cfg = INTERN[view];
+    const dp = el('deptPick');
+    if (dp) dp.addEventListener('change', () => { internDept = dp.value; internTeam = darfAbteilungsweit(dp.value) ? '__alle' : ''; render(); });
+    const mt = el('modeToggle');
+    if (mt) mt.addEventListener('click', () => { boardMode = boardMode === 'board' ? 'liste' : 'board'; render(); });
+    c.querySelectorAll('[data-move]').forEach((b) => b.addEventListener('click', () => verschiebeAufgabe(b.dataset.move, b.dataset.to)));
+    c.querySelectorAll('[data-task]').forEach((card) => {
+      card.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', card.dataset.task); card.classList.add('drag'); });
+      card.addEventListener('dragend', () => card.classList.remove('drag'));
+    });
+    c.querySelectorAll('[data-col]').forEach((col) => {
+      col.addEventListener('dragover', (e) => { e.preventDefault(); col.classList.add('over'); });
+      col.addEventListener('dragleave', () => col.classList.remove('over'));
+      col.addEventListener('drop', (e) => {
+        e.preventDefault(); col.classList.remove('over');
+        verschiebeAufgabe(e.dataTransfer.getData('text/plain'), col.dataset.col);
       });
-      c.querySelectorAll('[data-col]').forEach((col) => {
-        col.addEventListener('dragover', (e) => { e.preventDefault(); col.classList.add('over'); });
-        col.addEventListener('dragleave', () => col.classList.remove('over'));
-        col.addEventListener('drop', async (e) => {
-          e.preventDefault(); col.classList.remove('over');
-          const id = e.dataTransfer.getData('text/plain');
-          const res = await DB.updateRow('tasks', id, { status: col.dataset.col });
-          if (!res.ok) { toast('Fehler: ' + res.error); return; }
-          internRows.tasks = (await DB.rows('tasks', 'due_date')) || internRows.tasks;
-          render(); toast('Verschoben nach ' + col.dataset.col);
-        });
-      });
+    });
+    const tp = el('teamPick');
+    if (tp) tp.addEventListener('change', () => { internTeam = tp.value; render(); });
+    const ia = el('internAdd');
+    if (ia) ia.addEventListener('click', () => internEdit(view, null));
+    c.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', async () => {
+      const res = await DB.signedUrl(b.dataset.open);
+      if (!res.ok) { toast('Link konnte nicht erzeugt werden: ' + res.error); return; }
+      window.open(res.url, '_blank', 'noopener');
+    }));
+    c.querySelectorAll('[data-iedit]').forEach((b) => b.addEventListener('click', () => internEdit(view, (internRows[cfg.table] || []).find((x) => x.id === b.dataset.iedit))));
+    c.querySelectorAll('[data-idel]').forEach((b) => b.addEventListener('click', async () => {
+      if (!confirm('Eintrag wirklich löschen?')) return;
+      const res = await DB.removeRow(cfg.table, b.dataset.idel);
+      if (!res.ok) { toast('Fehler: ' + res.error); return; }
+      internRows[cfg.table] = (await DB.rows(cfg.table, cfg.order)) || [];
+      render(); toast('Gelöscht');
+    }));
+  }
 
-      const tp = el('teamPick');
-      if (tp) tp.addEventListener('change', () => { internTeam = tp.value; render(); });
-      const ia = el('internAdd');
-      if (ia) ia.addEventListener('click', () => internEdit(view, null));
-      c.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', async () => {
-        const res = await DB.signedUrl(b.dataset.open);
-        if (!res.ok) { toast('Link konnte nicht erzeugt werden: ' + res.error); return; }
-        window.open(res.url, '_blank', 'noopener');
-      }));
-      c.querySelectorAll('[data-iedit]').forEach((b) => b.addEventListener('click', () => internEdit(view, (internRows[cfg.table] || []).find((x) => x.id === b.dataset.iedit))));
-      c.querySelectorAll('[data-idel]').forEach((b) => b.addEventListener('click', async () => {
-        if (!confirm('Eintrag wirklich löschen?')) return;
-        const res = await DB.removeRow(cfg.table, b.dataset.idel);
-        if (!res.ok) { toast('Fehler: ' + res.error); return; }
-        internRows[cfg.table] = (await DB.rows(cfg.table, cfg.order)) || [];
-        render(); toast('Gelöscht');
-      }));
-    }
+  function wireKalender() {
+    el('calPrev').addEventListener('click', () => { calMonth.m--; if (calMonth.m < 0) { calMonth.m = 11; calMonth.y--; } render(); });
+    el('calNext').addEventListener('click', () => { calMonth.m++; if (calMonth.m > 11) { calMonth.m = 0; calMonth.y++; } render(); });
+    el('calToday').addEventListener('click', () => { const d = new Date(); calMonth = { y: d.getFullYear(), m: d.getMonth() }; render(); });
+  }
 
-    if (view === 'kalender') {
-      el('calPrev').addEventListener('click', () => { calMonth.m--; if (calMonth.m < 0) { calMonth.m = 11; calMonth.y--; } render(); });
-      el('calNext').addEventListener('click', () => { calMonth.m++; if (calMonth.m > 11) { calMonth.m = 0; calMonth.y++; } render(); });
-      el('calToday').addEventListener('click', () => { const d = new Date(); calMonth = { y: d.getFullYear(), m: d.getMonth() }; render(); });
-    }
-
+  function wireMeineRechte() {
     wireZweiFaktor();
     if (el('pwForm')) wirePasswort(el('pwForm'), () => { el('pwForm').reset(); el('pwErr').textContent = ''; toast('Passwort geändert'); });
     const rf = el('reqForm');
@@ -1419,6 +1398,9 @@
       requests = (await DB.listRequests()) || requests;
       render(); toast('Anfrage gesendet');
     });
+  }
+
+  function wireZugaenge(c) {
     c.querySelectorAll('[data-reqok]').forEach((b) => b.addEventListener('click', async () => {
       const r = requests.find((x) => x.id === b.dataset.reqok);
       const p = profiles.find((x) => x.id === r.user_id);
@@ -1484,7 +1466,9 @@
       profiles = (await DB.listProfiles()) || profiles;
       render(); toast('Zugang gelöscht');
     }));
+  }
 
+  function wireArchiv() {
     const cd = el('clearDone');
     if (cd) cd.addEventListener('click', async () => {
       const bearbeitet = subs.filter((s) => s.status !== 'neu');
@@ -1504,20 +1488,48 @@
         : res.anzahl < weg.length ? `${res.anzahl} Anfragen gelöscht. ${weg.length - res.anzahl} blieben erhalten, weil sie inzwischen geändert wurden.`
         : `${res.anzahl} bearbeitete Anfragen gelöscht`);
     });
+  }
+
+  function wireEinstellungen() {
     const sf = el('setForm');
-    if (sf) {
-      wireUploads('setForm', 'logo');
-      sf.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const neu = geaenderteEinstellungen();
-        aendere((n) => { Object.assign(n.settings, neu); }, 'Einstellungen gespeichert');
-      });
-      const ra = el('resetAll');
-      if (ra) ra.addEventListener('click', () => {
-        if (prompt('Das ersetzt alle Texte, Termine und Mannschaften durch den alten Ausgangsstand, sofort und für alle Besucher.\n\nZum Bestätigen ZURÜCKSETZEN eintippen:') !== 'ZURÜCKSETZEN') return;
-        aendere((n) => { const start = S.defaults(); Object.keys(n).forEach((k) => delete n[k]); Object.assign(n, start); }, 'Inhalte zurückgesetzt');
-      });
-    }
+    wireUploads('setForm', 'logo');
+    sf.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const neu = geaenderteEinstellungen();
+      aendere((n) => { Object.assign(n.settings, neu); }, 'Einstellungen gespeichert');
+    });
+    const ra = el('resetAll');
+    if (ra) ra.addEventListener('click', () => {
+      if (prompt('Das ersetzt alle Texte, Termine und Mannschaften durch den alten Ausgangsstand, sofort und für alle Besucher.\n\nZum Bestätigen ZURÜCKSETZEN eintippen:') !== 'ZURÜCKSETZEN') return;
+      aendere((n) => { const start = S.defaults(); Object.keys(n).forEach((k) => delete n[k]); Object.assign(n, start); }, 'Inhalte zurückgesetzt');
+    });
+  }
+
+  /* Je Ansicht: Inhalt und danach die Verdrahtung der Knöpfe */
+  const ansicht = () => {
+    if (Object.hasOwn(INTERN, view)) return [() => internView(view), wireIntern];
+    if (Object.hasOwn(COLLECTIONS, view)) return [() => collection(COLLECTIONS[view]), wireInhalte];
+    const weitere = {
+      dashboard: [dashboard],
+      anfragen: [anfragen, (c) => { wireAnfragen(c); wireArchiv(); }],
+      pages: [pages, (c) => c.querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => editPage(b.dataset.page)))],
+      settings: [settings, wireEinstellungen],
+      zugaenge: [zugaenge, wireZugaenge],
+      meinerechte: [meineRechte, wireMeineRechte],
+      kalender: [kalender, wireKalender]
+    };
+    return Object.hasOwn(weitere, view) ? weitere[view] : null;
+  };
+  function render() {
+    if (!ansicht()) view = 'dashboard';
+    nav();
+    const [inhalt, verdrahte] = ansicht();
+    const c = el('content');
+    c.innerHTML = inhalt();
+    c.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => { view = b.dataset.go; location.hash = view; render(); }));
+    c.querySelectorAll('[data-sub]').forEach((b) => b.addEventListener('click', () => showSub(b.dataset.sub)));
+    wireStatus(c);
+    if (verdrahte) verdrahte(c);
   }
 
   window.addEventListener('hashchange', () => { const v = location.hash.replace('#', ''); if (v && v !== view) { view = v; render(); } });
