@@ -1,0 +1,173 @@
+const { test, expect } = require('@playwright/test');
+const { start, inhalt, profil, ICH } = require('./helfer');
+const antrag = (x) => ({ id: 's1', created_at: '2026-12-01T10:00:00Z', type: 'Mitgliedsantrag', dept: 'Boxen', name: 'Neu Person', email: 'neu@test.invalid', status: 'neu', payload: { Vorname: 'Neu', Nachname: 'Person', Geburtsdatum: '2000-01-01', IBAN: 'DE89370400440532013000' }, ...x });
+const offen = async (page, hash = '') => { await page.goto('admin.html' + hash); await expect(page.locator('.topbar')).toBeVisible(); };
+
+test('ohne Anmeldung nur das Login, keine Registrierung, kein Zugangscode', async ({ page }) => {
+  const s = await start(page);
+  await page.goto('admin.html');
+  await expect(page.locator('#mail')).toBeVisible();
+  await expect(page.locator('body')).not.toContainText('Registrieren');
+  await expect(page.locator('#pin')).toHaveCount(0);
+  expect(s.anfragen.filter((a) => a.pfad.includes('/rest/'))).toEqual([]);
+});
+test('ohne Bibliothek: Hinweis statt Admin-Bereich', async ({ page }) => {
+  await start(page, { ohneBibliothek: true });
+  await page.goto('admin.html');
+  await expect(page.locator('#fReload')).toBeVisible();
+});
+test('nicht freigeschaltet: keine Daten werden geladen', async ({ page }) => {
+  const s = await start(page, { angemeldet: true, profil: { approved: false } });
+  await page.goto('admin.html');
+  await expect(page.locator('body')).toContainText('Warten auf Freischaltung');
+  expect(s.anfragen.filter((a) => /submissions|members/.test(a.pfad))).toEqual([]);
+});
+for (const [name, opt] of Object.entries({
+  'Ladefehler': { antwort: ({ pfad }) => pfad.endsWith('site_content') && { status: 500, body: { message: 'x' } } },
+  'leere Antwort': { db: { site_content: [] } }
+})) test(`Inhalte, ${name}: Hinweis und kein Schreibzugriff`, async ({ page }) => {
+  const s = await start(page, { angemeldet: true, ...opt });
+  await page.goto('admin.html');
+  await expect(page.locator('#fReload')).toBeVisible();
+  expect(s.schreiben('site_content')).toEqual([]);
+});
+test('Öffnen speichert nichts, Bearbeiten speichert einmal und erhält andere Felder', async ({ page }) => {
+  const s = await start(page, { angemeldet: true });
+  await offen(page, '#teams');
+  expect(s.schreiben('site_content')).toEqual([]);
+  await page.click('[data-edit]');
+  await page.fill('[name=coaches]', 'Neue Trainerin');
+  await page.click('#mSave');
+  await expect(page.locator('#toast')).toHaveText('Gespeichert');
+  await expect(page.locator('#modal')).toBeHidden();
+  expect(s.schreiben('site_content')).toHaveLength(1);
+  const t = s.db.site_content[0].data.teams[0];
+  expect(t.coaches).toBe('Neue Trainerin');
+  expect(t.roster).toEqual([{ nr: '1', name: 'Tor Wart' }]);
+  expect(JSON.stringify(s.db.site_content[0].data)).not.toContain('adminPin');
+  expect(s.fehler).toEqual([]);
+});
+test('Zwei Personen gleichzeitig: fremde Änderung bleibt, Eingabe bleibt, zweiter Versuch klappt', async ({ page }) => {
+  const s = await start(page, { angemeldet: true });
+  await offen(page, '#news');
+  await page.click('[data-edit]');
+  await page.fill('[name=title]', 'Mein Titel');
+  s.db.site_content[0].updated_at = '2026-06-01T00:00:00+00:00';
+  s.db.site_content[0].data.faq = [{ id: 'f', q: 'Fremd', a: 'x' }];
+  await page.click('#mSave');
+  await expect(page.locator('#toast')).toContainText('Jemand anderes');
+  expect(s.db.site_content[0].data.news[0].title).toBe('Echter Beitrag');
+  await expect(page.locator('[name=title]')).toHaveValue('Mein Titel');
+  await page.click('#mSave');
+  await expect(page.locator('#modal')).toBeHidden();
+  expect(s.db.site_content[0].data.news[0].title).toBe('Mein Titel');
+  expect(s.db.site_content[0].data.faq[0].q).toBe('Fremd');
+});
+test('Speichern scheitert: keine Erfolgsmeldung, Fenster bleibt offen', async ({ page }) => {
+  await start(page, { angemeldet: true, antwort: ({ methode }) => methode === 'PATCH' && 'abbruch' });
+  await offen(page, '#news');
+  await page.click('[data-edit]'); await page.fill('[name=title]', 'X'); await page.click('#mSave');
+  await expect(page.locator('#toast')).toContainText('Nicht gespeichert');
+  await expect(page.locator('[name=title]')).toHaveValue('X');
+  await expect(page.locator('.t-title').first()).toHaveText('Echter Beitrag');
+});
+test('Doppelklick auf Speichern legt einen Eintrag nur einmal an', async ({ page }) => {
+  const s = await start(page, { angemeldet: true, antwort: async ({ methode }) => { if (methode === 'PATCH') await new Promise((r) => setTimeout(r, 200)); } });
+  await offen(page, '#news');
+  await page.click('#addBtn'); await page.fill('[name=title]', 'Echt'); await page.dblclick('#mSave');
+  await expect(page.locator('#modal')).toBeHidden();
+  expect(s.db.site_content[0].data.news).toHaveLength(2);
+  expect(s.db.site_content[0].data.news[1].slug).toBe('echt-2');
+});
+test('eingeschleuster Code in Anfragen und Inhalten wird nur angezeigt', async ({ page }) => {
+  const x = '"><img src=x onerror="window.boese=1">';
+  const s = await start(page, { angemeldet: true, inhalt: inhalt({ news: [{ id: x, slug: x, title: x, category: x, date: x }] }), db: { submissions: [antrag({ name: x, type: x, dept: x, status: x, created_at: x, payload: { [x]: x } })] } });
+  await offen(page, '#anfragen');
+  await page.click('[data-sub]'); await page.waitForTimeout(100); await page.click('#mClose');
+  await page.evaluate(() => { location.hash = 'news'; }); await page.click('[data-edit]'); await page.waitForTimeout(100);
+  expect(await page.evaluate(() => window.boese)).toBeUndefined();
+  expect(s.fehler).toEqual([]);
+});
+test('Antrag als Mitglied übernehmen, nur einmal möglich', async ({ page }) => {
+  const s = await start(page, { angemeldet: true, db: { submissions: [antrag()] } });
+  await offen(page, '#anfragen');
+  await page.click('[data-sub]'); await page.click('#mTake');
+  await expect(page.locator('#toast')).toHaveText('Als Mitglied angelegt');
+  expect(s.db.members).toHaveLength(1);
+  expect(s.db.members[0]).toMatchObject({ dept: 'boxen', first_name: 'Neu', birthdate: '2000-01-01' });
+  expect(s.db.submissions[0]).toMatchObject({ status: 'angenommen', member_id: 'neu-1' });
+  await page.click('[data-sub]');
+  await expect(page.locator('#mTake')).toHaveCount(0);
+});
+test('Nur-Lesen-Zugang hat keine Knöpfe zum Ändern', async ({ page }) => {
+  await start(page, { angemeldet: true, profil: { role: 'lesen' }, db: { submissions: [antrag()] } });
+  await offen(page, '#anfragen');
+  await expect(page.locator('#clearDone, [data-acc], [data-rej], #importBtn')).toHaveCount(0);
+  await page.click('[data-sub]');
+  await expect(page.locator('#mAcc, #mRej, #mTake')).toHaveCount(0);
+});
+test('Bearbeitete löschen fragt nach und lässt neue Anfragen stehen', async ({ page }) => {
+  const s = await start(page, { angemeldet: true, db: { submissions: [antrag(), antrag({ id: 's2', status: 'abgelehnt' })] } });
+  await offen(page, '#anfragen');
+  page.once('dialog', (d) => d.dismiss()); await page.click('#clearDone');
+  expect(s.db.submissions).toHaveLength(2);
+  page.once('dialog', (d) => d.accept()); await page.click('#clearDone');
+  await expect.poll(() => s.db.submissions.map((x) => x.id)).toEqual(['s1']);
+});
+test('Import: kaputte Datei ändert nichts, gültige landet in der Datenbank, Anfragen bleiben unberührt', async ({ page }) => {
+  const s = await start(page, { angemeldet: true });
+  await offen(page);
+  const lade = (o) => page.setInputFiles('#fileIn', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from(typeof o === 'string' ? o : JSON.stringify(o)) });
+  for (const x of ['kein json', { content: { news: [] } }, { content: null }]) { await lade(x); await expect(page.locator('#toast')).toContainText('nichts geändert'); }
+  expect(s.schreiben('site_content')).toEqual([]);
+  page.once('dialog', (d) => d.accept());
+  await lade({ content: inhalt({ news: [] }), submissions: [antrag()] });
+  await expect(page.locator('#toast')).toContainText('importiert');
+  expect(s.db.site_content[0].data.news).toEqual([]);
+  expect(s.schreiben('submissions')).toEqual([]);
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('DE89');
+});
+test('eigener Zugang lässt sich nicht versehentlich sperren, Admin-Rechte nur nach Rückfrage', async ({ page }) => {
+  const s = await start(page, { angemeldet: true, db: { profiles: [profil(), profil({ id: 'zwei', email: 'zwei@test.invalid', role: 'redaktion' })] } });
+  await offen(page, '#zugaenge');
+  await expect(page.locator(`[data-appr="${ICH.id}"], [data-delp="${ICH.id}"]`)).toHaveCount(0);
+  page.once('dialog', (d) => d.dismiss()); await page.click('[data-role="zwei"]');
+  expect(s.schreiben('profiles')).toEqual([]);
+  page.once('dialog', (d) => d.accept()); await page.click('[data-role="zwei"]');
+  await expect.poll(() => s.schreiben('profiles').length).toBe(1);
+});
+test('Passwort vergessen: Link öffnet die Seite für ein neues Passwort', async ({ page }) => {
+  const s = await start(page, { angemeldet: 'link' });
+  const t = s.token;
+  await page.goto(`admin.html#access_token=${t.access_token}&refresh_token=r&expires_in=3600&expires_at=${t.expires_at}&token_type=bearer&type=recovery`);
+  await expect(page.locator('#pw1')).toBeVisible();
+  await page.fill('#pw1', 'kurz'); await page.fill('#pw2', 'kurz'); await page.click('[type=submit]');
+  await expect(page.locator('#pwErr')).toContainText('mindestens');
+  await page.fill('#pw1', 'nur-ein-test-123'); await page.fill('#pw2', 'anders-test-123'); await page.click('[type=submit]');
+  await expect(page.locator('#pwErr')).toContainText('verschieden');
+  await page.fill('#pw2', 'nur-ein-test-123'); await page.click('[type=submit]');
+  await expect(page.locator('.topbar')).toBeVisible();
+  expect(s.anfragen.filter((a) => a.methode === 'PUT' && a.pfad === '/auth/v1/user')).toHaveLength(1);
+  expect(page.url()).not.toContain('access_token');
+});
+test('abgelaufener Link wird erklärt', async ({ page }) => {
+  await start(page);
+  await page.goto('admin.html#error=access_denied&error_code=otp_expired&error_description=x');
+  await expect(page.locator('#lerr')).toContainText('abgelaufen');
+});
+test('alle Bereiche öffnen ohne Fehler', async ({ page }) => {
+  const s = await start(page, { angemeldet: true, db: { submissions: [antrag()] } });
+  await offen(page);
+  for (const v of await page.locator('#nav button').evaluateAll((b) => b.map((x) => x.dataset.v))) {
+    await page.click(`#nav [data-v=${v}]`);
+    await expect(page.locator('#content h1').first()).toBeVisible();
+  }
+  expect(s.fehler).toEqual([]);
+});
+test('Aufbau: Datei-Upload nur für erlaubte Typen', async ({ page }) => {
+  const s = await start(page, { angemeldet: true });
+  await offen(page, '#news'); await page.click('[data-edit]');
+  await page.setInputFiles('[data-up=image]', { name: 'x.html', mimeType: 'text/html', buffer: Buffer.from('x') });
+  await expect(page.locator('.uprow small')).toContainText('Nur JPG');
+  expect(s.anfragen.filter((a) => a.pfad.includes('/storage/'))).toEqual([]);
+});

@@ -1,0 +1,150 @@
+const { test, expect } = require('@playwright/test');
+const Axe = require('@axe-core/playwright').default;
+const { start, inhalt } = require('./helfer');
+const IBAN = 'DE89 3704 0044 0532 0130 00'; // öffentliche Beispiel-IBAN
+
+async function antrag(page, x = {}) {
+  await page.goto('index.html#/mitglied-werden');
+  await expect(page.locator('#antragForm')).toBeVisible();
+  await page.selectOption('#aDept', 'Boxen');
+  const w = { vorname: 'Test', nachname: 'Person', geburtsdatum: '1990-01-01', strasse: 'Weg 1', plzOrt: '44143 Dortmund', email: 't@test.invalid', telefon: '0', ktoInhaber: 'Test', iban: IBAN, ...x };
+  for (const [k, v] of Object.entries(w)) await page.fill(`#antragForm [name=${k}]`, v);
+  for (const k of ['sepa', 'satzung', 'privacy']) await page.check(`#antragForm [name=${k}]`);
+}
+async function kontakt(page) {
+  await page.goto('index.html#/kontakt');
+  await page.fill('#anfrageForm [name=name]', 'Test Person');
+  await page.fill('#anfrageForm [name=email]', 't@test.invalid');
+  await page.check('#anfrageForm [name=privacy]');
+}
+
+test('alle Seiten laden ohne Fehler, mit eigenem Titel und ohne Google', async ({ page }) => {
+  const s = await start(page);
+  const titel = new Set();
+  const seiten = ['', '#/verein', '#/abteilungen', '#/abteilung/boxen', '#/mannschaften', '#/mannschaft/erste', '#/news', '#/news/echt', '#/termine', '#/faq', '#/dokumente', '#/kontakt', '#/mitglied-werden', '#/impressum', '#/datenschutz', '#/gibtsnicht'];
+  await page.goto('index.html');
+  for (const h of seiten) {
+    await page.evaluate((x) => { location.hash = x; }, h);
+    await expect(page.locator('#app h1')).toBeVisible();
+    await page.waitForTimeout(50);
+    titel.add(await page.title());
+  }
+  expect(titel.size).toBeGreaterThanOrEqual(14);
+  expect(s.fehler).toEqual([]);
+  expect([...s.extern].filter((h) => !/supabase\.co$|^images\.unsplash\.com$/.test(h))).toEqual([]);
+});
+test('Karte lädt erst nach Klick', async ({ page }) => {
+  const s = await start(page);
+  await page.goto('index.html#/kontakt');
+  await expect(page.locator('iframe')).toHaveCount(0);
+  await page.click('[data-karte] button');
+  await expect(page.locator('iframe')).toHaveCount(1);
+  await expect.poll(() => s.extern.has('maps.google.com')).toBe(true);
+});
+test('Inhalte kommen aus der Datenbank, eingeschleuster Code wird nur angezeigt', async ({ page }) => {
+  const boese = '<img src=x onerror="window.boese=1">';
+  const s = await start(page, { inhalt: inhalt({ news: [{ id: 'x', slug: 'x', title: boese, category: boese, date: boese, excerpt: boese, body: boese }], partners: [{ id: 'p', name: 'P', url: 'javascript:alert(1)' }], docs: [{ id: 'd', title: 'D', category: 'K', url: ' javascript:alert(1)' }] }) });
+  await page.goto('index.html');
+  await expect(page.locator('.news h3')).toHaveText(boese);
+  await page.goto('index.html#/dokumente');
+  await expect(page.locator('.doc')).toHaveCount(1);
+  expect(await page.locator('a[href*="javascript"]').count()).toBe(0);
+  expect(await page.evaluate(() => window.boese)).toBeUndefined();
+  expect(s.fehler).toEqual([]);
+});
+test('vergangene Termine werden ausgeblendet', async ({ page }) => {
+  await start(page, { inhalt: inhalt({ events: [{ id: '1', title: 'Alt', date: '2020-01-01' }, { id: '2', title: 'Neu', date: '2999-01-01' }] }) });
+  await page.goto('index.html#/termine');
+  await expect(page.locator('.ev')).toHaveCount(1);
+  await expect(page.locator('.ev')).toContainText('Neu');
+});
+test('Kontakt: Doppelklick ergibt genau einen Eintrag', async ({ page }) => {
+  const s = await start(page, { antwort: async ({ methode }) => { if (methode === 'POST') await new Promise((r) => setTimeout(r, 300)); } });
+  await kontakt(page);
+  await page.dblclick('#anfrageForm [type=submit]');
+  await expect(page.locator('#formNote')).toContainText('Danke');
+  expect(s.schreiben('submissions')).toHaveLength(1);
+  expect(s.db.submissions[0]).toMatchObject({ name: 'Test Person', status: 'neu' });
+});
+for (const [name, opt] of Object.entries({
+  'ohne Bibliothek': { ohneBibliothek: true },
+  'Datenbank meldet Fehler': { antwort: ({ methode }) => methode === 'POST' && { status: 500, body: { message: 'x' } } },
+  'keine Verbindung': { antwort: ({ methode }) => methode === 'POST' && 'abbruch' }
+})) test(`Antrag, ${name}: Fehler statt Danke, Eingaben bleiben, nichts im Browser gespeichert`, async ({ page }) => {
+  await start(page, opt);
+  await antrag(page);
+  await page.click('#antragForm [type=submit]');
+  await expect(page.locator('#antragNote')).toContainText('nicht geklappt');
+  await expect(page.locator('[name=iban]')).toHaveValue(IBAN);
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('3704');
+});
+test('Antrag: vollständig, IBAN ohne Leerzeichen', async ({ page }) => {
+  const s = await start(page);
+  await antrag(page);
+  await page.click('#antragForm [type=submit]');
+  await expect(page.locator('#antragNote')).toContainText('Danke');
+  expect(s.db.submissions[0].payload.IBAN).toBe('DE89370400440532013000');
+  await expect(page.locator('[name=iban]')).toHaveValue('');
+});
+test('Antrag: Tippfehler werden abgefangen', async ({ page }) => {
+  const s = await start(page);
+  await antrag(page, { iban: 'DE89 3704 0044 0532 0130 01' });
+  await page.click('#antragForm [type=submit]');
+  await expect(page.locator('#antragNote')).toContainText('IBAN');
+  await page.fill('[name=iban]', IBAN); await page.fill('#antragForm [name=email]', 'keine-adresse');
+  await page.click('#antragForm [type=submit]');
+  await expect(page.locator('#antragNote')).toContainText('E-Mail');
+  await page.fill('#antragForm [name=email]', 't@test.invalid'); await page.fill('[name=geburtsdatum]', '2999-01-01');
+  await page.click('#antragForm [type=submit]');
+  await expect(page.locator('#antragNote')).toHaveClass(/err/);
+  expect(s.schreiben('submissions')).toHaveLength(0);
+});
+test('Antrag: unter 18 nur mit Erziehungsberechtigten', async ({ page }) => {
+  const s = await start(page);
+  await antrag(page, { geburtsdatum: `${new Date().getFullYear() - 10}-01-01` });
+  await expect(page.locator('#aMinor')).toBeVisible();
+  await page.click('#antragForm [type=submit]');
+  await expect(page.locator('#antragNote')).toContainText('Erziehungsberechtigte');
+  await page.fill('[name=ebName]', 'Eltern'); await page.fill('[name=ebTelefon]', '1');
+  await page.click('#antragForm [type=submit]');
+  await expect(page.locator('#antragNote')).toContainText('Danke');
+  expect(s.db.submissions[0].payload['Erziehungsberechtigte(r)']).toBe('Eltern');
+});
+test('nachgeladene Inhalte löschen keine begonnenen Eingaben', async ({ page }) => {
+  let weiter; const warte = new Promise((r) => { weiter = r; });
+  await start(page, { antwort: async ({ pfad }) => { if (pfad.endsWith('site_content')) await warte; } });
+  await page.goto('index.html#/kontakt');
+  await page.fill('#anfrageForm [name=name]', 'Angefangen');
+  weiter();
+  await expect(page.locator('.footer-bottom')).toContainText('ÖSG');
+  await expect(page.locator('.footer-col a[href^=mailto]')).toHaveText('verein@test.invalid');
+  await expect(page.locator('#anfrageForm [name=name]')).toHaveValue('Angefangen');
+});
+test('gesperrter Browser-Speicher: Seite zeigt trotzdem aktuelle Inhalte', async ({ page }) => {
+  const s = await start(page);
+  await page.addInitScript(() => { Storage.prototype.setItem = () => { throw new Error('gesperrt'); }; });
+  await page.goto('index.html#/news');
+  await expect(page.locator('.news h3')).toHaveText('Echter Beitrag');
+  expect(s.fehler).toEqual([]);
+});
+test('Handy: Menü bedienbar, keine Überbreite', async ({ page }) => {
+  await start(page);
+  await page.setViewportSize({ width: 320, height: 700 });
+  for (const h of ['#/', '#/kontakt', '#/mitglied-werden', '#/datenschutz']) {
+    await page.goto('index.html' + h);
+    await expect(page.locator('#app h1')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), h).toBeLessThanOrEqual(0);
+  }
+  await page.click('#burger');
+  await expect(page.locator('#closeMenu')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#burger')).toBeFocused();
+});
+for (const h of ['#/', '#/verein', '#/mannschaften', '#/kontakt', '#/mitglied-werden', '#/dokumente'])
+  test(`Barrierefreiheit, automatische Prüfung: ${h}`, async ({ page }) => {
+    await start(page, { inhalt: undefined });
+    await page.goto('index.html' + h);
+    await expect(page.locator('#app h1')).toBeVisible();
+    const r = await new Axe({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+    expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ') + ' ' + ((n.any[0] || {}).message || '')).join(' | ')}`)).toEqual([]);
+  });

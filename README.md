@@ -148,5 +148,14 @@ die Adresse des Antragstellers ist als Antwortadresse gesetzt.
 - **Hero:** in den Einstellungen umschaltbar zwischen Foto und reiner Farbfläche.
 - Ohne Verbindung zur Datenbank meldet das Formular einen Fehler und speichert nichts im Browser.
 
+## Tests
+`npm ci`, `npx playwright install chromium`, dann `npm test`. Die Tests nutzen einen nachgebauten Server
+und erfundene Daten, sie erreichen nie die echte Datenbank. `npm run test:sql` prüft die Zugriffsregeln
+in einer lokalen Wegwerf-Datenbank. Beides läuft bei GitHub bei jedem Pull Request und jeden Montag.
+
+Neue Version der Supabase-Bibliothek: Version in `package.json` ändern, `npm install`, die Datei
+`node_modules/@supabase/supabase-js/dist/umd/supabase.js` nach `vendor/` kopieren und den Namen in
+`index.html` und `admin.html` anpassen.
+
 ## Deployment
-Ordner unverändert hochladen (Netlify Drop, GitHub Pages, klassisches Webhosting).
+GitHub Pages veröffentlicht jeden Stand von `main` automatisch. Ein Build ist nicht nötig.

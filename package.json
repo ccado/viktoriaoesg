@@ -1,0 +1,14 @@
+{
+  "name": "viktoriaoesg-tests",
+  "private": true,
+  "description": "Nur für die automatischen Tests. Die Website selbst braucht keinen Build.",
+  "scripts": {
+    "test": "node --test tests/statisch.test.js && playwright test",
+    "test:sql": "bash tests/sql/run.sh"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1",
+    "@supabase/supabase-js": "2.121.0"
+  }
+}
