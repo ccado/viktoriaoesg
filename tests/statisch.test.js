@@ -21,7 +21,7 @@ test('HTML lädt Skripte, Styles und Schriften nur von der eigenen Seite', () =>
     const h = lies(f);
     assert.match(h, /Content-Security-Policy" content="default-src 'none'; script-src 'self';/);
     for (const m of h.matchAll(/<(?:script|link)[^>]+(?:src|href)="([^"]+)"[^>]*>/g)) {
-      if (/rel="preconnect"/.test(m[0])) continue;
+      if (/rel="(preconnect|canonical)"/.test(m[0])) continue;
       assert.ok(!/^https?:/.test(m[1]), `${f}: ${m[1]}`);
       assert.ok(fs.existsSync(path.join(w, m[1])), `${f}: ${m[1]} fehlt`);
     }
@@ -38,4 +38,12 @@ test('Startseite bleibt schlank', () => {
 test('ausgelieferte Supabase-Bibliothek ist unverändert', () => {
   const version = JSON.parse(lies('package.json')).devDependencies['@supabase/supabase-js'];
   assert.ok(lies(`vendor/supabase-${version}.js`) === lies('node_modules/@supabase/supabase-js/dist/umd/supabase.js'), 'Datei weicht vom Original ab');
+});
+test('Vorschau beim Teilen, Fehlerseite und Domain passen zusammen', () => {
+  const domain = 'https://' + lies('CNAME').trim();
+  for (const f of ['index.html', 'robots.txt', 'sitemap.xml']) {
+    const adressen = [...lies(f).matchAll(/https:\/\/(?:www\.)?oesg08[^/"<\s]*/g)].map((m) => m[0]);
+    assert.ok(adressen.length && adressen.every((a) => a === domain), f);
+  }
+  for (const m of lies('404.html').matchAll(/(?:href|src)="\/([^"]+)"/g)) assert.ok(fs.existsSync(path.join(w, m[1])), m[1]);
 });
