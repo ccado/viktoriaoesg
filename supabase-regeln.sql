@@ -12,7 +12,7 @@ $$;
 -- 2) Formular: nur plausible Anfragen, Status und interne Felder nicht von außen setzbar
 drop policy if exists "anfragen anlegen" on public.submissions;
 create policy "anfragen anlegen" on public.submissions for insert to anon, authenticated with check (
-  status = 'neu' and note is null and member_id is null
+  status = 'neu' and note is null and member_id is null and created_at = now()
   and length(btrim(name)) between 1 and 250
   and length(email) between 5 and 254 and email ~ '^[^[:space:]@<>"]+@[^[:space:]@<>"]+\.[^[:space:]@<>"]+$'
   and length(coalesce(type, '')) <= 100 and length(coalesce(dept, '')) <= 100 and length(coalesce(team, '')) <= 200
@@ -56,29 +56,54 @@ update storage.buckets set file_size_limit = 10485760,
   allowed_mime_types = array['image/jpeg','image/png','image/webp','image/gif','application/pdf']
  where id in ('medien', 'intern');
 
--- 5) Mail nur als Hinweis: keine Bankdaten, Eingaben maskiert, Mailfehler verhindern nie eine Anfrage,
+-- 5) Benachrichtigung: Eingaben maskiert, Mailfehler verhindern nie eine Anfrage,
 --    höchstens 20 Mails pro Stunde (die Anfragen werden trotzdem gespeichert)
 create or replace function public.html_text(x text) returns text language sql immutable set search_path = public as $$
-  select replace(replace(replace(replace(replace(left(coalesce(x, ''), 200), '&','&amp;'),'<','&lt;'),'>','&gt;'),'"','&quot;'),'''','&#39;');
+  select replace(replace(replace(replace(replace(left(coalesce(x, ''), 5000), '&','&amp;'),'<','&lt;'),'>','&gt;'),'"','&quot;'),'''','&#39;');
 $$;
+-- Inhalt der Mail. Bei Mitgliedsanträgen ohne Bankdaten, Adresse, Geburtsdatum, Elternangaben und Anmerkungstext
+create or replace function public.anfrage_mail(s public.submissions, cfg jsonb, nachgereicht boolean default false) returns jsonb
+language plpgsql stable set search_path = public as $$
+declare
+  antrag boolean := coalesce(s.type, '') = 'Mitgliedsantrag';
+  antwort_an text := case when s.email ~ '^[A-Za-z0-9_%+-]+(\.[A-Za-z0-9_%+-]+)*@([A-Za-z0-9-]+\.)+[A-Za-z]{2,}$' then s.email end;
+  zeilen text := '';
+  f record;
+begin
+  for f in select * from (values
+      (1, 'Eingegangen', to_char(s.created_at at time zone 'Europe/Berlin', 'DD.MM.YYYY HH24:MI') || ' Uhr'),
+      (2, 'Abteilung', s.dept), (3, 'Mannschaft', s.team), (4, 'Name', s.name),
+      (5, 'Geburtsjahr', case when not antrag then s.birth end), (6, 'E-Mail', s.email), (7, 'Telefon', s.phone),
+      (8, 'Anmerkung vorhanden', case when antrag then case when btrim(coalesce(s.message, '')) <> '' then 'ja, im Admin-Bereich ansehen' else 'nein' end end)
+    ) v(nr, k, w) where coalesce(btrim(w), '') <> '' order by nr loop
+    zeilen := zeilen || '<tr><td style="padding:4px 14px 4px 0;color:#667;vertical-align:top">' || f.k || '</td><td>' || html_text(f.w) || '</td></tr>';
+  end loop;
+  return jsonb_strip_nulls(jsonb_build_object(
+    'from', cfg->>'mail_from',
+    'to', to_jsonb(string_to_array(cfg->>'mail_to', ',')),
+    'subject', left(regexp_replace(case when nachgereicht then 'Nachgereicht: ' else 'Neu: ' end || coalesce(s.type, 'Anfrage')
+      || coalesce(' (' || nullif(s.dept, '') || ')', '') || ' von ' || left(s.name, 60), '[[:cntrl:]]', ' ', 'g'), 150),
+    'html', '<div style="font-family:Arial,sans-serif;font-size:15px;max-width:640px"><h2 style="margin:0 0 12px">' || html_text(coalesce(s.type, 'Anfrage')) || '</h2>'
+      || '<table style="border-collapse:collapse;font-size:15px">' || zeilen || '</table>'
+      || case when not antrag and btrim(coalesce(s.message, '')) <> '' then '<p style="white-space:pre-wrap;background:#f5f7fa;padding:12px 14px">' || html_text(s.message) || '</p>' else '' end
+      || case when antrag then '<p>Adresse, Geburtsdatum und Bankdaten stehen aus Datenschutzgründen nur im Admin-Bereich.</p>' else '' end
+      || '<p><a href="https://oesg08.de/admin.html#anfragen">Im Admin-Bereich öffnen</a></p>'
+      || '<p style="font-size:13px;color:#667">' || case when antwort_an is null then 'Zum Antworten bitte die E-Mail-Adresse oben verwenden.' else 'Wenn du auf diese Mail antwortest, geht deine Antwort direkt an die Person.' end || '</p></div>',
+    'reply_to', antwort_an));
+end $$;
+revoke execute on function public.anfrage_mail(public.submissions, jsonb, boolean) from public, anon, authenticated;
 create or replace function public.notify_new_submission() returns trigger
 language plpgsql security definer set search_path = public, extensions as $$
-declare cfg jsonb; ist_antrag boolean := coalesce(new.type, '') = 'Mitgliedsantrag'; betreff text;
+declare cfg jsonb;
 begin
   begin
     select jsonb_object_agg(key, value) into cfg from private_settings;
     if coalesce(cfg->>'resend_api_key', 'HIER_RESEND_API_KEY_EINSETZEN') = 'HIER_RESEND_API_KEY_EINSETZEN' then return new; end if;
     if (select count(*) from submissions where created_at > now() - interval '1 hour') > 20 then return new; end if;
-    betreff := left(regexp_replace((case when ist_antrag then 'Neuer Mitgliedsantrag' else 'Neue Anfrage: ' || coalesce(new.type, 'Website') end)
-      || coalesce(' (' || nullif(new.dept, '') || ')', ''), '[[:cntrl:]]', ' ', 'g'), 150);
     perform net.http_post(
       url := 'https://api.resend.com/emails',
       headers := jsonb_build_object('Content-Type', 'application/json', 'Authorization', 'Bearer ' || (cfg->>'resend_api_key')),
-      body := jsonb_build_object('from', cfg->>'mail_from', 'to', string_to_array(cfg->>'mail_to', ','), 'subject', betreff,
-        'html', '<div style="font-family:Arial,sans-serif;font-size:15px"><h2>' || case when ist_antrag then 'Neuer Mitgliedsantrag' else 'Neue Anfrage über die Website' end || '</h2><p>'
-          || 'Anliegen: ' || html_text(new.type) || '<br>Abteilung: ' || html_text(coalesce(new.dept, '-')) || '<br>Name: ' || html_text(new.name)
-          || '</p><p>Alle Angaben stehen aus Datenschutzgründen nur im <a href="https://oesg08.de/admin.html#anfragen">Admin-Bereich</a>.</p></div>',
-        'reply_to', new.email));
+      body := anfrage_mail(new, cfg));
   exception when others then raise warning 'Benachrichtigung fehlgeschlagen: %', sqlerrm;
   end;
   return new;

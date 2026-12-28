@@ -131,8 +131,9 @@ Antragsfelder, ein Knopf **Als Mitglied übernehmen** legt daraus direkt einen D
 Mitgliederverwaltung an (Abteilung, Mannschaft, Adresse, SEPA-Angaben im Beitragshinweis,
 Fotoeinwilligung und Angaben zur gesetzlichen Vertretung in den Notizen).
 
-E-Mail: Bei jeder Anfrage geht ein Hinweis mit Anliegen, Abteilung und Name an die eingetragene Adresse.
-Alle weiteren Angaben, auch Bankdaten, stehen nur im Admin-Bereich.
+E-Mail: Bei jeder Anfrage geht eine Benachrichtigung an die eingetragene Adresse. Bei Probetraining und Fragen
+enthält sie alle Angaben, bei Mitgliedsanträgen nur die Kontaktdaten. Bankdaten, Adresse, Geburtsdatum,
+Elternangaben und Anmerkungen stehen nur im Admin-Bereich.
 
 ## Wichtige Hinweise
 - **Kontaktdaten der Ansprechpartner sind bewusst leer** (Platzhalter). Namen und Funktionen
