@@ -33,13 +33,15 @@ test('alle Seiten laden ohne Fehler, mit eigenem Titel und ohne Google', async (
   expect(s.fehler).toEqual([]);
   expect([...s.extern].filter((h) => !/supabase\.co$|^images\.unsplash\.com$/.test(h))).toEqual([]);
 });
-test('Karte lädt erst nach Klick', async ({ page }) => {
-  const s = await start(page);
+test('Karte ist sofort sichtbar, ohne Verbindung zu Google', async ({ page }) => {
+  const s = await start(page, { inhalt: null });
   await page.goto('index.html#/kontakt');
-  await expect(page.locator('iframe')).toHaveCount(0);
-  await page.click('[data-karte] button');
-  await expect(page.locator('iframe')).toHaveCount(1);
-  await expect.poll(() => s.extern.has('maps.google.com')).toBe(true);
+  const bild = page.locator('.karte img');
+  await bild.scrollIntoViewIfNeeded();
+  await expect.poll(() => bild.evaluate((b) => b.naturalWidth)).toBeGreaterThan(0);
+  await expect(page.locator('.karte > a')).toHaveAttribute('href', /google\.com\/maps/);
+  await expect(page.locator('.karte figcaption')).toContainText('OpenStreetMap');
+  expect([...s.extern].filter((h) => /google/.test(h))).toEqual([]);
 });
 test('Inhalte kommen aus der Datenbank, eingeschleuster Code wird nur angezeigt', async ({ page }) => {
   const boese = '<img src=x onerror="window.boese=1">';

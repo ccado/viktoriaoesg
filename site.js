@@ -87,25 +87,16 @@
     ? `<img class="crest-img ${cls || ''}" src="${esc(C.settings.logoUrl)}" alt="Wappen ${esc(C.settings.clubName)}" />`
     : crestText(cls);
 
-  /* Karte erst nach Klick laden, vorher geht nichts an Google */
+  /* Eigenes Kartenbild statt eingebetteter Karte: sofort sichtbar, und an Google geht erst etwas beim Anklicken.
+     Das Bild zeigt nur die Hallesche Straße 76, bei einer anderen Adresse erscheint allein der Text. */
   const mapBox = (cls) => `
-    <div class="contact__map ${cls || ''}" data-karte>
-      <div class="karte">
-        <strong>${esc(C.settings.groundAddress)}</strong>
-        <p>Die Karte kommt von Google Maps. Beim Laden wird deine IP-Adresse an Google übertragen.</p>
-        <button class="btn" type="button">Karte laden</button>
-        <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(C.settings.groundAddress)}" target="_blank" rel="noopener">In Google Maps öffnen</a>
-      </div>
-    </div>`;
-  function wireMaps(root) {
-    root.querySelectorAll('[data-karte] button').forEach((b) => b.addEventListener('click', () => {
-      const f = document.createElement('iframe');
-      f.title = 'Karte Sportanlage';
-      f.src = 'https://maps.google.com/maps?q=' + encodeURIComponent(C.settings.groundAddress) + '&z=15&output=embed';
-      f.referrerPolicy = 'no-referrer-when-downgrade';
-      b.closest('[data-karte]').replaceChildren(f);
-    }));
-  }
+    <figure class="contact__map karte ${cls || ''}">
+      <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(C.settings.groundAddress)}" target="_blank" rel="noopener">
+        ${/hallesche stra(ß|ss)e 76/i.test(C.settings.groundAddress) ? '<img src="karte.webp" width="1400" height="840" loading="lazy" decoding="async" alt="" /><span class="karte__punkt" aria-hidden="true"></span>' : ''}
+        <span class="karte__text"><strong>${esc(C.settings.groundAddress)}</strong>Route in Google Maps <span aria-hidden="true">→</span></span>
+      </a>
+      <figcaption><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap-Mitwirkende</a></figcaption>
+    </figure>`;
 
   /* ---------- Shell ---------- */
   function shell() {
@@ -725,7 +716,6 @@
     }
     gezeigt = raw;
     wireImages(root);
-    wireMaps(root);
     wireTeamFilter();
     wireForm();
     wireAntrag();
