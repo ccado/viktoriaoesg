@@ -45,6 +45,7 @@ export function shell() {
     location.reload();
   });
   el('menue').addEventListener('click', () => menue(!el('side').classList.contains('offen')));
+  el('side').addEventListener('keydown', (e) => { if (e.key === 'Escape' && el('side').classList.contains('offen')) { menue(false); el('menue').focus(); } });
   el('exportBtn').addEventListener('click', exportJson);
   if (el('importBtn')) el('importBtn').addEventListener('click', () => el('fileIn').click());
   el('fileIn').addEventListener('change', importJson);
@@ -61,7 +62,9 @@ export function nav() {
   const open = app.anfragen.filter((s) => s.status === 'neu').length;
   const items = NAV.filter(([k]) => k !== 'zugaenge' || isAdminRole());
   el('nav').innerHTML = items.map(([k, l]) => `<button data-v="${k}" class="${app.view === k ? 'active' : ''}">${l}${k === 'anfragen' && open ? `<span class="count">${open}</span>` : ''}</button>`).join('');
-  el('nav').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { app.view = b.dataset.v; location.hash = app.view; menue(false); render(); scrollTo(0, 0); }));
+  el('nav').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { app.view = b.dataset.v; location.hash = app.view; menue(false); render(); scrollTo(0, 0);
+    if (el('menue').offsetParent) el('menue').focus();
+  }));
 }
 
 function dashboard() {

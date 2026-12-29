@@ -10,5 +10,23 @@ test('Handy: Menü klappt auf und zu, Knöpfe in Listen sind ohne seitliches Sch
   await expect(page.locator('#nav')).toBeHidden();
   await page.click('#menue'); await page.click('#nav [data-v=anfragen]');
   await expect(page.locator('#nav')).toBeHidden();
+  await expect(page.locator('#menue')).toBeFocused();
+  await page.keyboard.press('Enter'); await expect(page.locator('#nav')).toBeVisible();
+  await page.keyboard.press('Escape'); await expect(page.locator('#nav')).toBeHidden();
   for (const b of await page.locator('td.actions button').all()) { const k = await b.boundingBox(); expect(k.x + k.width).toBeLessThanOrEqual(375); }
+});
+for (const breite of [768, 1024, 1280])
+  test(`Knöpfe in Listen sind bei ${breite} px vollständig sichtbar`, async ({ page }) => {
+    await page.setViewportSize({ width: breite, height: 800 });
+    await start(page, { angemeldet: true, db: { submissions: [Object.assign(antrag(), { name: 'Maximiliane Langername-Doppelname', email: 'maximiliane.langername-doppelname@test.invalid' })] } });
+    for (const v of ['anfragen', 'teams', 'zugaenge']) {
+      await page.goto('admin.html#' + v); await page.reload(); await page.waitForSelector('td.actions button');
+      expect(await page.locator('.content .card').evaluateAll((k) => k.map((x) => x.scrollWidth - x.clientWidth).filter((x) => x > 0))).toEqual([]);
+    }
+  });
+test('Handy: Kader-Fenster bleibt im Bildschirm', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await start(page, { angemeldet: true });
+  await page.goto('admin.html#teams'); await page.click('[data-kader]');
+  expect(await page.locator('#modal').evaluate((m) => m.scrollWidth - m.clientWidth)).toBeLessThanOrEqual(0);
 });

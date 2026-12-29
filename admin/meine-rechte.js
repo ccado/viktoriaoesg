@@ -25,7 +25,7 @@ export function meineRechte() {
     ${!hasRequests() ? '<div class="card" style="padding:24px"><p>Rechteanfragen sind noch nicht eingerichtet. Dafür einmal <b>supabase-zustaendigkeit.sql</b> im Supabase SQL Editor ausführen.</p></div>' : `
     <form class="card" id="reqForm" style="padding:24px">
       <div class="grid2">
-        <div class="field"><label>Gewünschte Rechtestufe</label><select name="wish_role">${Object.keys(ROLE_LABEL).map((r) => `<option value="${r}"${p.role === r ? ' selected' : ''}>${ROLE_LABEL[r]}</option>`).join('')}</select></div>
+        <div class="field"><label>Gewünschte Rechtestufe</label><select name="wish_role" aria-label="Gewünschte Rechtestufe">${Object.keys(ROLE_LABEL).map((r) => `<option value="${r}"${p.role === r ? ' selected' : ''}>${ROLE_LABEL[r]}</option>`).join('')}</select></div>
       </div>
       <div class="field"><label>Gewünschte Abteilungen</label>
         <div class="chips">${app.inhalte.depts.map((d) => `<label class="chip"><input type="checkbox" name="wish_depts" value="${esc(d.name)}" /> ${esc(d.name)}</label>`).join('')}</div></div>

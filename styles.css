@@ -596,3 +596,5 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px soli
   .split--flip .split__img { order: 0; }
   .split__img { aspect-ratio: 16/10; }
 }
+.prose-grid > *, .form-grid > * { min-width: 0; }
+.fact dd { overflow-wrap: anywhere; }

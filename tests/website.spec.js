@@ -182,3 +182,11 @@ test('Interner Hinweis zu Trainingszeiten steht nicht öffentlich', async ({ pag
   await expect(page.locator('#app')).toContainText('auf Anfrage');
   await expect(page.locator('#app')).not.toContainText('Admin-Bereich');
 });
+test('Sehr schmales Handy: Abteilung und Mannschaft ohne Überbreite', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await start(page, { inhalt: null });
+  for (const h of ['#/abteilung/fussball', '#/mannschaften', '#/verein', '#/kontakt']) {
+    await page.goto('index.html' + h); await expect(page.locator('#app h1')).toBeVisible();
+    expect(await page.evaluate(() => [...document.querySelectorAll('#app .factbox, #app .wrap')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).length), h).toBe(0);
+  }
+});

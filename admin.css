@@ -1,5 +1,5 @@
 /* ÖSG Viktoria 08 — Admin-Bereich */
-:root{--a-bg:#f5f7fa;--a-panel:#fff;--a-side:#1b2b45;--a-side-2:#16233a;--a-side-hi:#24395c;--a-ink:#16233a;--a-ink-soft:#5b6a80;--a-faint:#64728a;--a-line:#e4e9f0;--a-brand:#d81f2a;--a-accent:#15327f;--a-ok:#1a7f4b;--a-warn:#b26a00;--r:8px;--font:"Hanken Grotesk",system-ui,sans-serif;--disp:"Oswald","Arial Narrow",sans-serif}
+:root{--a-bg:#f5f7fa;--a-panel:#fff;--a-side:#1b2b45;--a-side-2:#16233a;--a-side-hi:#24395c;--a-ink:#16233a;--a-ink-soft:#5b6a80;--a-faint:#64728a;--a-line:#e4e9f0;--a-brand:#d81f2a;--a-accent:#15327f;--a-ok:#166b3f;--a-warn:#b26a00;--r:8px;--font:"Hanken Grotesk",system-ui,sans-serif;--disp:"Oswald","Arial Narrow",sans-serif}
 *,*::before,*::after{box-sizing:border-box}*{margin:0}
 [hidden]{display:none!important}
 body{font-family:var(--font);background:var(--a-bg);color:var(--a-ink);-webkit-font-smoothing:antialiased}
@@ -69,7 +69,8 @@ td.actions button{margin-left:6px}
 .person>:first-child{flex:none}
 .person .t-title{overflow-wrap:anywhere}
 .pill{display:inline-block;font-size:11.5px;font-weight:600;padding:3px 9px;border-radius:999px;background:#eef2f8;color:var(--a-accent)}
-.pill.neu{background:#fdecee;color:var(--a-brand)}
+.pill.neu{background:#fdecee;color:#b91822}
+.pill + .t-sub{display:block;margin-top:4px}
 .pill.angenommen{background:#e7f5ee;color:var(--a-ok)}
 .pill.erledigt{background:#e7f5ee;color:var(--a-ok)}
 .pill.abgelehnt{background:#f1f3f6;color:var(--a-ink-soft)}
@@ -84,7 +85,7 @@ td.actions button{margin-left:6px}
 .sheet__head{padding:20px 26px;border-bottom:1px solid var(--a-line);display:flex;align-items:center;justify-content:space-between}
 .sheet__head h2{font-family:var(--disp);font-size:24px;font-weight:700}
 .sheet__head button{background:none;border:0;font-size:26px;color:var(--a-faint);line-height:1}
-.sheet__body{padding:24px 26px;display:grid;gap:16px}
+.sheet__body{padding:24px 26px;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
 .sheet__foot{padding:18px 26px;border-top:1px solid var(--a-line);display:flex;gap:10px;justify-content:flex-end;background:#fafbfd;border-radius:0 0 12px 12px}
 .field{display:grid;gap:6px}
 .field label{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--a-ink-soft);font-weight:600}
@@ -178,6 +179,8 @@ td.actions button{margin-left:6px}
 .verlauf{min-width:0;overflow-wrap:anywhere;border:1px solid var(--a-line);border-radius:8px;padding:11px 14px;margin-bottom:8px}
 .verlauf summary{cursor:pointer;font-size:14.5px;font-weight:600}
 .verlauf p{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px;font-size:14.5px}
+
+@media (max-width:1180px){td.actions{white-space:normal}td.actions button{margin:3px 0 3px 6px}}
 
 /* Handy: Menü zum Aufklappen, Tabellen als Karten */
 @media (max-width:900px){
