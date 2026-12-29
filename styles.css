@@ -420,7 +420,7 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; line-height: .98; le
 .team-card { background: var(--paper-2); border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; }
 .team-card__img { aspect-ratio: 16/10; }
 .team-card__body { padding: 18px 20px 20px; }
-.team-card h3 { font-size: 22px; text-transform: uppercase; }
+.team-card h3 { font-size: 22px; text-transform: uppercase; overflow-wrap: anywhere; }
 .team-card .tag { margin-top: 9px; }
 .team-card p { margin-top: 9px; font-size: 14.5px; color: var(--ink-soft); }
 .team-gruppe + .team-gruppe { margin-top: 44px; }

@@ -717,6 +717,11 @@
   }
 
   let teamKlasse = ''; // bleibt beim Nachladen der Inhalte und beim Zurückgehen erhalten
+  /* Über das Menü aufgerufen, zeigt die Seite wieder alle Mannschaften */
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest('a[href="#/mannschaften"]');
+    if (a && a.closest('header, footer, .mobile-menu')) teamKlasse = '';
+  });
   function wireTeamFilter() {
     const f = document.getElementById('teamFilter');
     if (!f) return;

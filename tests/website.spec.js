@@ -201,6 +201,8 @@ test('Mannschaften: Filter nach Altersklasse', async ({ page }) => {
   await expect(page.locator('#teamFilter [aria-pressed=true]')).toHaveText('C');
   await page.locator('.team-card:visible').first().click(); await expect(page.locator('h1')).toHaveText('C1-Junioren');
   await page.goBack(); await expect(sichtbar).toHaveCount(2);
+  await page.goto('index.html#/news'); await page.click('header nav a[href="#/mannschaften"]'); await expect(sichtbar).toHaveCount(20);
+  await page.click('#teamFilter [data-k="C-Jugend"]');
   await page.click('#teamFilter >> text=Alle');
   await expect(sichtbar).toHaveCount(20);
 });
