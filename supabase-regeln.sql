@@ -238,11 +238,12 @@ begin
 end $$;
 
 -- 9) Bankdaten liegen getrennt und sind nur für Admins lesbar.
---    Beim Eingang eines Antrags werden sie automatisch abgetrennt, bei der Übernahme wandern sie zum Mitglied.
+--    Beim Eingang eines Antrags werden sie automatisch abgetrennt, bei der Übernahme kommen sie auch zum Mitglied.
+--    Gelöscht werden sie, sobald es weder den Antrag noch das Mitglied gibt.
 create table if not exists public.bankdaten (
   id            uuid primary key default gen_random_uuid(),
   submission_id uuid unique references public.submissions(id) on delete set null deferrable initially deferred,
-  member_id     uuid unique references public.members(id) on delete cascade,
+  member_id     uuid unique references public.members(id) on delete set null,
   daten         jsonb not null,
   created_at    timestamptz not null default now()
 );
@@ -257,7 +258,8 @@ create or replace function public.bankdaten_abtrennen() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare felder text[] := array['Kontoinhaber', 'IBAN', 'BIC', 'Kreditinstitut', 'SEPA-Mandat']; teil jsonb;
 begin
-  if new.payload is null or jsonb_typeof(new.payload) <> 'object' or not (new.payload ?| felder) then return new; end if;
+  if new.payload is null or jsonb_typeof(new.payload) <> 'object' or not (new.payload ?| felder)
+    or length(new.payload::text) > 10000 then return new; end if; -- zu groß: lehnt die Regel danach ab
   -- Schon vorhandene Kennung: Das Einfügen scheitert ohnehin, bestehende Bankdaten nicht anfassen
   if tg_op = 'INSERT' and exists (select 1 from submissions where id = new.id) then return new; end if;
   select jsonb_object_agg(key, value) into teil from jsonb_each(new.payload) where key = any (felder);
@@ -274,7 +276,8 @@ create or replace function public.bankdaten_mitnehmen() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
   if tg_op = 'DELETE' then
-    delete from bankdaten where submission_id = old.id and member_id is null;
+    if tg_table_name = 'members' then delete from bankdaten where member_id = old.id and submission_id is null;
+    else delete from bankdaten where submission_id = old.id and member_id is null; end if;
     return old;
   end if;
   update bankdaten set member_id = new.member_id
@@ -288,6 +291,10 @@ create trigger bankdaten_uebernahme after update of member_id on public.submissi
   for each row when (new.member_id is not null) execute function public.bankdaten_mitnehmen();
 drop trigger if exists bankdaten_loeschen on public.submissions;
 create trigger bankdaten_loeschen before delete on public.submissions
+  for each row execute function public.bankdaten_mitnehmen();
+
+drop trigger if exists bankdaten_loeschen on public.members;
+create trigger bankdaten_loeschen before delete on public.members
   for each row execute function public.bankdaten_mitnehmen();
 
 -- Bestehende Anträge: löst das Abtrennen aus

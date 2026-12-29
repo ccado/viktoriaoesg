@@ -243,6 +243,10 @@
       const { data, error } = await client.from('bankdaten').select('daten').eq(spalte, id).maybeSingle();
       return error ? null : (data ? data.daten : {});
     },
+    async alleBankdaten() {
+      const { data, error } = await client.from('bankdaten').select('submission_id,member_id,daten');
+      return error ? null : data;
+    },
     async setBankdaten(memberId, daten) {
       const { error } = await client.from('bankdaten').upsert({ member_id: memberId, daten }, { onConflict: 'member_id' });
       return error ? { ok: false, error: error.message } : { ok: true };

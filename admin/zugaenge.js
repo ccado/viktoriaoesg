@@ -55,7 +55,7 @@ function scopeFields(p) {
   }
   const sd = (p.scope_depts || []), st = (p.scope_teams || []);
   const alle = !DB.features.alle ? '' : `<label class="check"><input type="checkbox" name="alle_bereiche" value="ja"${p.alle_bereiche ? ' checked' : ''} /> Alle Bereiche</label>
-    <p class="t-sub">Oder nur einzelne Bereiche:</p>`;
+    <p class="t-sub">Oder nur einzelne Bereiche. Mit „Alle Bereiche“ zählt die Einzelauswahl nicht:</p>`;
   return `${alle}<div class="field"><label>Zuständig für Abteilungen</label>
       <div class="chips">${app.inhalte.depts.map((d) => `<label class="chip"><input type="checkbox" name="scope_depts" value="${esc(d.slug)}"${sd.indexOf(d.slug) >= 0 ? ' checked' : ''} /> ${esc(d.name)}</label>`).join('')}</div></div>
     <div class="field"><label>Zuständig für Mannschaften</label>

@@ -130,7 +130,7 @@ Diese Daten erscheinen **nicht** auf der Website. Der Zugriffsschutz läuft hier
 Datenbank: Wer als Zuständigkeit nur "Fußball" hat, sieht ausschließlich Fußball-Datensätze. Wer nur
 "F-Junioren" hat, sieht ausschließlich Datensätze dieser Mannschaft und keine
 abteilungsweiten. Das gilt unabhängig von der Oberfläche, die Datenbank prüft mit.
-Admins und Zugänge ohne Einschränkung sehen alles.
+Admins und Zugänge mit „Alle Bereiche“ sehen alles.
 
 Auch Formularanfragen sind so gefiltert: Ein Abteilungszugang sieht nur Anfragen seiner
 Abteilung, Admins sehen alle.

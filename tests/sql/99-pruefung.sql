@@ -183,6 +183,7 @@ delete from submissions; delete from bankdaten; delete from members where first_
 insert into members(id, dept, first_name, last_name) values ('20000000-0000-4000-8000-000000000001', 'boxen', 'Bank', 'B');
 select pg_temp.als('anon', null);
 select pg_temp.soll('Antrag mit Bankdaten', $$insert into submissions(id, type, dept, name, email, payload) values ('30000000-0000-4000-8000-000000000001', 'Mitgliedsantrag', 'Boxen', 'A', 'a@test.invalid', '{"IBAN":"DE1","Kontoinhaber":"X","Vorname":"V"}')$$, 1);
+select pg_temp.soll('übergroße Bankdaten', $$insert into submissions(name, email, payload) values ('X', 'x@test.invalid', jsonb_build_object('IBAN', repeat('9', 20000)))$$, -1);
 select pg_temp.soll('allgemeine Frage', $$insert into submissions(id, name, email) values ('30000000-0000-4000-8000-000000000002', 'F', 'f@test.invalid')$$, 1);
 select pg_temp.soll('fremde Bankdaten nicht überschreibbar', $$insert into submissions(id, name, email, payload) values ('30000000-0000-4000-8000-000000000001', 'B', 'b@test.invalid', '{"IBAN":"DE666"}') on conflict do nothing$$, 0);
 select pg_temp.soll('Besucher liest keine Bankdaten', 'select 1 from bankdaten', -1);
@@ -206,3 +207,10 @@ select pg_temp.soll('Admin sieht Bankdaten des Mitglieds auch nach dem Löschen 
 select pg_temp.soll('Mitglied löschen', $$delete from members where first_name = 'Bank'$$, 1);
 select pg_temp.soll('Bankdaten sind mit gelöscht', 'select 1 from bankdaten', 0);
 reset role;
+insert into submissions(id, name, email, payload) values ('30000000-0000-4000-8000-000000000003', 'A', 'a@test.invalid', '{"IBAN":"DE3"}');
+insert into members(id, dept, first_name, last_name) values ('20000000-0000-4000-8000-000000000003', 'boxen', 'Bank', 'C');
+update submissions set member_id = '20000000-0000-4000-8000-000000000003' where name = 'A';
+delete from members where first_name = 'Bank';
+do $$ begin if (select daten->>'IBAN' from bankdaten) is distinct from 'DE3' then raise 'FEHLER: Bankdaten weg, obwohl der Antrag noch da ist'; end if; raise notice 'ok: Mitglied gelöscht, Bankdaten bleiben am Antrag'; end $$;
+delete from submissions;
+do $$ begin if exists (select 1 from bankdaten) then raise 'FEHLER: verwaiste Bankdaten'; end if; raise notice 'ok: keine verwaisten Bankdaten'; end $$;

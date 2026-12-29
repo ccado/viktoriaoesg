@@ -528,3 +528,9 @@ test('Zugang ohne Bereich: Warnung vor dem Speichern, Auswahl „Alle Bereiche�
   await expect(page.locator('#modal')).toBeHidden();
   expect(s.schreiben('profiles')[0].daten.alle_bereiche).toBe(true);
 });
+test('Sicherung enthält für Admins die Bankdaten', async ({ page }) => {
+  await start(page, { angemeldet: true, db: { bankdaten: [{ id: 'b1', submission_id: 's1', daten: { IBAN: 'DE-TEST' } }] } });
+  await offen(page, '#dashboard');
+  const [datei] = await Promise.all([page.waitForEvent('download'), page.click('#exportBtn')]);
+  expect(JSON.parse(require('fs').readFileSync(await datei.path(), 'utf8')).bankdaten[0].daten.IBAN).toBe('DE-TEST');
+});
