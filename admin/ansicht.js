@@ -1,6 +1,6 @@
 /* Rahmen, Menü und Aufbau der einzelnen Ansichten */
 import { DB, app } from './zustand.js';
-import { dtt, el, esc, statusPille, table } from './basis.js';
+import { beschrifte, dtt, el, esc, statusPille, table } from './basis.js';
 import { canEdit, isAdminRole } from './rechte.js';
 import { anfragen, showSub, wireAnfragen, wireArchiv, wireStatus } from './anfragen.js';
 import { COLLECTIONS, collection, editPage, pages, wireInhalte } from './inhalte.js';
@@ -20,12 +20,13 @@ const NAV = [
 
 export function shell() {
   document.body.innerHTML = `<div class="layout">
-    <aside class="side">
-      <div class="side__brand"><b>ÖSG Viktoria 08</b><span>Verwaltung</span></div>
+    <aside class="side" id="side">
+      <div class="side__brand"><div><b>ÖSG Viktoria 08</b><span>Verwaltung</span></div>
+        <button type="button" id="menue" aria-expanded="false" aria-controls="nav">Menü</button></div>
       <nav class="side__nav" id="nav"></nav>
       <div class="side__foot">
-        <button id="exportBtn">Inhalte exportieren (JSON)</button>
-        ${isAdminRole() ? '<button id="importBtn">Inhalte importieren</button>' : ''}
+        <div><button id="exportBtn" title="Inhalte als JSON-Datei sichern">Exportieren</button>
+        ${isAdminRole() ? '<button id="importBtn" title="Inhalte aus einer JSON-Datei laden">Importieren</button>' : ''}</div>
         <button id="logout">Abmelden</button>
       </div>
     </aside>
@@ -43,16 +44,27 @@ export function shell() {
     await DB.signOut();
     location.reload();
   });
+  el('menue').addEventListener('click', () => menue(!el('side').classList.contains('offen')));
+  el('side').addEventListener('keydown', (e) => { if (e.key === 'Escape' && el('side').classList.contains('offen')) { menue(false); el('menue').focus(); } });
   el('exportBtn').addEventListener('click', exportJson);
   if (el('importBtn')) el('importBtn').addEventListener('click', () => el('fileIn').click());
   el('fileIn').addEventListener('change', importJson);
+}
+
+/* Nur am Handy sichtbar, am Computer steht das Menü immer offen */
+function menue(offen) {
+  el('side').classList.toggle('offen', offen);
+  el('menue').setAttribute('aria-expanded', String(offen));
+  el('menue').textContent = offen ? 'Schließen' : 'Menü';
 }
 
 export function nav() {
   const open = app.anfragen.filter((s) => s.status === 'neu').length;
   const items = NAV.filter(([k]) => k !== 'zugaenge' || isAdminRole());
   el('nav').innerHTML = items.map(([k, l]) => `<button data-v="${k}" class="${app.view === k ? 'active' : ''}">${l}${k === 'anfragen' && open ? `<span class="count">${open}</span>` : ''}</button>`).join('');
-  el('nav').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { app.view = b.dataset.v; location.hash = app.view; render(); }));
+  el('nav').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { app.view = b.dataset.v; location.hash = app.view; menue(false); render(); scrollTo(0, 0);
+    if (el('menue').offsetParent) el('menue').focus();
+  }));
 }
 
 function dashboard() {
@@ -70,7 +82,7 @@ function dashboard() {
   <h2 class="head" style="margin:34px 0 14px"><span style="font-family:var(--disp);font-size:22px;font-weight:700">Neueste Anfragen</span></h2>
   <div class="card">${open.length ? table(
     ['Eingang', 'Anliegen', 'Person', 'Status', ''],
-    open.slice(0, 5).map((s) => `<tr><td>${dtt(s.createdAt)}</td><td><span class="t-title">${esc(s.type)}</span><span class="t-sub">${esc(s.dept || '')}</span></td><td>${esc(s.name)}<span class="t-sub">${esc(s.email)}</span></td><td>${statusPille(s.status)}</td><td class="actions"><button class="btn sm ghost" data-sub="${esc(s.id)}">Ansehen</button></td></tr>`).join('')
+    open.slice(0, 5).map((s) => `<tr><td>${dtt(s.createdAt)}</td><td><span class="t-title">${esc(s.type)}</span><span class="t-sub">${esc(s.dept || '')}</span></td><td><span class="t-title">${esc(s.name)}</span><span class="t-sub">${esc(s.email)}</span></td><td>${statusPille(s.status)}</td><td class="actions"><button class="btn sm ghost" data-sub="${esc(s.id)}">Ansehen</button></td></tr>`).join('')
   ) : '<div class="empty">Keine offenen Anfragen.</div>'}</div>`;
 }
 
@@ -98,5 +110,6 @@ export function render() {
   c.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => { app.view = b.dataset.go; location.hash = app.view; render(); }));
   c.querySelectorAll('[data-sub]').forEach((b) => b.addEventListener('click', () => showSub(b.dataset.sub)));
   wireStatus(c);
+  beschrifte(c);
   if (verdrahte) verdrahte(c);
 }

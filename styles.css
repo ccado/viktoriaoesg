@@ -182,7 +182,7 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; line-height: .98; le
   position: relative; color: #fff;
   min-height: min(880px, 92vh);
   display: flex; flex-direction: column; justify-content: flex-end;
-  isolation: isolate;
+  isolation: isolate; overflow: hidden;
   background: var(--blue-deep);
 }
 .hero__media { position: absolute; inset: 0; z-index: -2; }
@@ -207,7 +207,7 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; line-height: .98; le
   background: var(--brand-2);
   clip-path: polygon(38% 0, 100% 0, 100% 100%, 0 100%);
 }
-.hero__inner { padding-block: clamp(40px, 7vw, 90px); position: relative; }
+.hero__inner { width: 100%; padding-block: clamp(40px, 7vw, 90px); position: relative; }
 .hero .kicker { color: #fff; }
 .hero .kicker::before { background: var(--brand); }
 .hero h1 {
@@ -447,7 +447,6 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; line-height: .98; le
 .ev__main span { font-size: 13px; opacity: .7; }
 .news-grid.two { grid-template-columns: 1fr 1fr; }
 .news-grid.three { grid-template-columns: repeat(3, 1fr); }
-.wrap--wide { max-width: 1480px; }
 .news { color: inherit; }
 
 .doc-list { display: grid; gap: 10px; }
@@ -474,7 +473,10 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; line-height: .98; le
 .form--antrag { gap: 26px; }
 .form--antrag fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 14px; }
 .form--antrag fieldset + fieldset { border-top: 1px solid var(--line); padding-top: 24px; }
-.form--antrag legend { font-family: var(--display); font-weight: 600; text-transform: uppercase; letter-spacing: .1em; font-size: 13px; color: var(--brand); padding: 0 0 4px; }
+.form--antrag legend { font-family: var(--display); font-weight: 600; text-transform: uppercase; letter-spacing: .1em; font-size: 13px; color: var(--brand); padding: 0 0 4px; margin-bottom: 10px; }
+/* Nummern zählen nur sichtbare Abschnitte, Abschnitt für Minderjährige ist sonst ausgeblendet */
+.form--antrag { counter-reset: abschnitt; }
+.form--antrag legend::before { counter-increment: abschnitt; content: counter(abschnitt) ". "; }
 .fs-hint { font-size: 13.5px; color: var(--ink-faint); max-width: 60ch; }
 .form--antrag [hidden] { display: none; }
 .form-note.ok { color: #1a7f4b; }
@@ -492,7 +494,6 @@ a:not(.btn):hover { color: var(--brand-2); }
   .dept-row { grid-template-columns: 1fr; }
   .news-grid.two { grid-template-columns: 1fr 1fr; }
 .news-grid.three { grid-template-columns: repeat(3, 1fr); }
-.wrap--wide { max-width: 1480px; }
   .anlage { grid-template-columns: 1fr; }
 }
 @media (max-width: 820px) {
@@ -586,3 +587,14 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px soli
 }
 .panel:not(.light) .muted { color: rgba(255,255,255,.75); }
 .contact .kicker, .contact .cline a { color: #ff7a80; }
+
+/* ===== Feinschliff ==================================================*/
+.kicker + h2 { margin-top: 12px; }
+.team-card dd { color: var(--ink-soft); }
+@media (max-width: 820px) {
+  .split, .split--flip { grid-template-columns: 1fr; }
+  .split--flip .split__img { order: 0; }
+  .split__img { aspect-ratio: 16/10; }
+}
+.prose-grid > *, .form-grid > * { min-width: 0; }
+.fact dd { overflow-wrap: anywhere; }

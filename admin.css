@@ -1,5 +1,5 @@
 /* ÖSG Viktoria 08 — Admin-Bereich */
-:root{--a-bg:#f5f7fa;--a-panel:#fff;--a-side:#1b2b45;--a-side-2:#16233a;--a-side-hi:#24395c;--a-ink:#16233a;--a-ink-soft:#5b6a80;--a-faint:#93a1b5;--a-line:#e4e9f0;--a-brand:#d81f2a;--a-accent:#15327f;--a-ok:#1a7f4b;--a-warn:#b26a00;--r:8px;--font:"Hanken Grotesk",system-ui,sans-serif;--disp:"Oswald","Arial Narrow",sans-serif}
+:root{--a-bg:#f5f7fa;--a-panel:#fff;--a-side:#1b2b45;--a-side-2:#16233a;--a-side-hi:#24395c;--a-ink:#16233a;--a-ink-soft:#5b6a80;--a-faint:#64728a;--a-line:#e4e9f0;--a-brand:#d81f2a;--a-accent:#15327f;--a-ok:#166b3f;--a-warn:#b26a00;--r:8px;--font:"Hanken Grotesk",system-ui,sans-serif;--disp:"Oswald","Arial Narrow",sans-serif}
 *,*::before,*::after{box-sizing:border-box}*{margin:0}
 [hidden]{display:none!important}
 body{font-family:var(--font);background:var(--a-bg);color:var(--a-ink);-webkit-font-smoothing:antialiased}
@@ -10,15 +10,18 @@ a{color:var(--a-accent)}a:hover{color:var(--a-brand)}
 /* Sidebar */
 .side{background:var(--a-side);color:#fff;display:flex;flex-direction:column;position:sticky;top:0;height:100vh}
 .side__brand{padding:22px 24px;border-bottom:1px solid rgba(255,255,255,.1)}
+.side__brand{display:flex;align-items:center;justify-content:space-between}
+#menue{display:none;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.3);color:#fff;border-radius:6px;padding:10px 16px;font-size:14.5px;font-weight:600}
 .side__brand b{font-family:var(--disp);font-weight:700;font-size:20px;letter-spacing:.01em;display:block;text-transform:uppercase}
 .side__brand span{font-size:12.5px;color:rgba(255,255,255,.55)}
 .side__nav{padding:12px 0;overflow-y:auto;flex:1}
-.side__nav button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;color:rgba(255,255,255,.72);padding:11px 24px;font-size:15px;border-left:3px solid transparent}
+.side__nav button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;color:rgba(255,255,255,.72);padding:8px 24px;font-size:15px;border-left:3px solid transparent}
 .side__nav button:hover{background:var(--a-side-2);color:#fff}
 .side__nav button.active{background:var(--a-side-hi);color:#fff;border-left-color:var(--a-brand);font-weight:600}
 .side__nav .count{margin-left:auto;background:var(--a-brand);color:#fff;font-size:11.5px;font-weight:700;padding:1px 7px;border-radius:999px}
 .side__foot{padding:16px 24px;border-top:1px solid rgba(255,255,255,.1);display:grid;gap:8px}
 .side__foot button{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);color:#fff;border-radius:6px;padding:9px 12px;font-size:13.5px}
+.side__foot>div{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}
 .side__foot button:hover{background:rgba(255,255,255,.16)}
 
 /* Main */
@@ -61,9 +64,13 @@ tbody tr:hover{background:#fafbfd}
 td.actions{text-align:right;white-space:nowrap}
 td.actions button{margin-left:6px}
 .t-title{font-weight:600;display:block}
-.t-sub{font-size:12.5px;color:var(--a-faint);font-family:ui-monospace,monospace}
+.t-sub{font-size:13px;color:var(--a-faint)}
+.person{display:flex;align-items:center}
+.person>:first-child{flex:none}
+.person .t-title{overflow-wrap:anywhere}
 .pill{display:inline-block;font-size:11.5px;font-weight:600;padding:3px 9px;border-radius:999px;background:#eef2f8;color:var(--a-accent)}
-.pill.neu{background:#fdecee;color:var(--a-brand)}
+.pill.neu{background:#fdecee;color:#b91822}
+.pill + .t-sub{display:block;margin-top:4px}
 .pill.angenommen{background:#e7f5ee;color:var(--a-ok)}
 .pill.erledigt{background:#e7f5ee;color:var(--a-ok)}
 .pill.abgelehnt{background:#f1f3f6;color:var(--a-ink-soft)}
@@ -78,7 +85,7 @@ td.actions button{margin-left:6px}
 .sheet__head{padding:20px 26px;border-bottom:1px solid var(--a-line);display:flex;align-items:center;justify-content:space-between}
 .sheet__head h2{font-family:var(--disp);font-size:24px;font-weight:700}
 .sheet__head button{background:none;border:0;font-size:26px;color:var(--a-faint);line-height:1}
-.sheet__body{padding:24px 26px;display:grid;gap:16px}
+.sheet__body{padding:24px 26px;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
 .sheet__foot{padding:18px 26px;border-top:1px solid var(--a-line);display:flex;gap:10px;justify-content:flex-end;background:#fafbfd;border-radius:0 0 12px 12px}
 .field{display:grid;gap:6px}
 .field label{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--a-ink-soft);font-weight:600}
@@ -172,3 +179,30 @@ td.actions button{margin-left:6px}
 .verlauf{min-width:0;overflow-wrap:anywhere;border:1px solid var(--a-line);border-radius:8px;padding:11px 14px;margin-bottom:8px}
 .verlauf summary{cursor:pointer;font-size:14.5px;font-weight:600}
 .verlauf p{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px;font-size:14.5px}
+
+@media (max-width:1180px){td.actions{white-space:normal}td.actions button{margin:3px 0 3px 6px}}
+
+/* Handy: Menü zum Aufklappen, Tabellen als Karten */
+@media (max-width:900px){
+.layout{grid-template-rows:auto 1fr}
+.side{position:sticky;top:0;z-index:20;max-height:100vh}
+.side__brand{padding:12px 20px}
+#menue{display:block}
+.side:not(.offen) .side__nav,.side:not(.offen) .side__foot{display:none}
+.topbar{position:static;padding:10px 20px}
+.head h1{font-size:30px;line-height:1.15}
+}
+@media (max-width:760px){
+.tiles{grid-template-columns:1fr 1fr;gap:10px}
+.tile{padding:14px}
+.content .card table,.content .card tbody,.content .card tr,.content .card td{display:block;min-width:0}
+.content .card thead{display:none}
+.content .card tr{padding:14px 16px;border-bottom:1px solid var(--a-line)}
+.content .card tr:last-child{border-bottom:0}
+.content .card td{border:0;padding:4px 0;overflow-wrap:anywhere}
+.content .card td[data-titel]{position:relative;padding-left:112px;min-height:28px}
+.content .card td[data-titel]::before{content:attr(data-titel);position:absolute;left:0;top:6px;width:104px;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--a-faint);font-weight:600}
+.content .card td.actions{display:flex;flex-wrap:wrap;gap:8px;padding-top:12px;white-space:normal}
+.content .card td.actions button{margin:0}
+.detail div{grid-template-columns:104px minmax(0,1fr)}
+}
