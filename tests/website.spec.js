@@ -18,7 +18,7 @@ async function kontakt(page) {
   await page.check('#anfrageForm [name=privacy]');
 }
 
-test('alle Seiten laden ohne Fehler, mit eigenem Titel und ohne Google', async ({ page }) => {
+test('alle Seiten laden ohne Fehler, mit eigenem Titel und ohne unerwartete Dienste', async ({ page }) => {
   const s = await start(page);
   const titel = new Set();
   const seiten = ['', '#/verein', '#/abteilungen', '#/abteilung/boxen', '#/mannschaften', '#/mannschaft/erste', '#/news', '#/news/echt', '#/termine', '#/faq', '#/dokumente', '#/kontakt', '#/mitglied-werden', '#/impressum', '#/datenschutz', '#/gibtsnicht'];
@@ -31,15 +31,15 @@ test('alle Seiten laden ohne Fehler, mit eigenem Titel und ohne Google', async (
   }
   expect(titel.size).toBeGreaterThanOrEqual(14);
   expect(s.fehler).toEqual([]);
-  expect([...s.extern].filter((h) => !/supabase\.co$|^images\.unsplash\.com$/.test(h))).toEqual([]);
+  expect([...s.extern].filter((h) => !/supabase\.co$|^images\.unsplash\.com$|^maps\.google\.com$/.test(h))).toEqual([]);
 });
-test('Karte lädt erst nach Klick', async ({ page }) => {
-  const s = await start(page);
+test('Interaktive Karte ist ohne Klick da, der Browser darf sie anzeigen', async ({ page }) => {
+  const s = await start(page, { inhalt: null });
   await page.goto('index.html#/kontakt');
-  await expect(page.locator('iframe')).toHaveCount(0);
-  await page.click('[data-karte] button');
-  await expect(page.locator('iframe')).toHaveCount(1);
+  await page.locator('.contact__map').scrollIntoViewIfNeeded();
+  await expect(page.locator('.contact__map iframe')).toHaveAttribute('src', /maps\.google\.com.*Hallesche/);
   await expect.poll(() => s.extern.has('maps.google.com')).toBe(true);
+  expect(s.fehler).toEqual([]);
 });
 test('Inhalte kommen aus der Datenbank, eingeschleuster Code wird nur angezeigt', async ({ page }) => {
   const boese = '<img src=x onerror="window.boese=1">';
@@ -189,4 +189,18 @@ test('Sehr schmales Handy: Abteilung und Mannschaft ohne Überbreite', async ({ 
     await page.goto('index.html' + h); await expect(page.locator('#app h1')).toBeVisible();
     expect(await page.evaluate(() => [...document.querySelectorAll('#app .factbox, #app .wrap')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).length), h).toBe(0);
   }
+});
+test('Mannschaften: Filter nach Altersklasse', async ({ page }) => {
+  await start(page, { inhalt: null });
+  await page.goto('index.html#/mannschaften');
+  const sichtbar = page.locator('.team-card:visible');
+  await expect(sichtbar).toHaveCount(20);
+  await page.click('#teamFilter >> text=C-Jugend');
+  await expect(sichtbar).toHaveCount(2);
+  await expect(page.locator('.team-gruppe:visible')).toHaveCount(1);
+  await expect(page.locator('#teamFilter [aria-pressed=true]')).toHaveText('C-Jugend');
+  await page.locator('.team-card:visible').first().click(); await expect(page.locator('h1')).toHaveText('C1-Junioren');
+  await page.goBack(); await expect(sichtbar).toHaveCount(2);
+  await page.click('#teamFilter >> text=Alle');
+  await expect(sichtbar).toHaveCount(20);
 });

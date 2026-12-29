@@ -4,7 +4,7 @@ import { closeModal, dtt, el, esc, heute, openModal, statusPille, table, toast }
 import { canEdit } from './rechte.js';
 import { render } from './ansicht.js';
 
-const istAntrag = (s) => s.type === 'Mitgliedsantrag';
+export const istAntrag = (s) => s.type === 'Mitgliedsantrag';
 /* Knöpfe passend zu Art und Stand der Anfrage. Annehmen und Ablehnen gibt es nur bei Mitgliedsanträgen. */
 const statusKnoepfe = (s, klein) => {
   const k = (st, text, art) => `<button class="btn ${klein ? 'sm ' : ''}${art}" type="button" data-st="${st}" data-id="${esc(s.id)}">${text}</button>`;

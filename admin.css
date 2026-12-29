@@ -1,5 +1,5 @@
 /* ÖSG Viktoria 08 — Admin-Bereich */
-:root{--a-bg:#f5f7fa;--a-panel:#fff;--a-side:#1b2b45;--a-side-2:#16233a;--a-side-hi:#24395c;--a-ink:#16233a;--a-ink-soft:#5b6a80;--a-faint:#64728a;--a-line:#e4e9f0;--a-brand:#d81f2a;--a-accent:#15327f;--a-ok:#166b3f;--a-warn:#b26a00;--r:8px;--font:"Hanken Grotesk",system-ui,sans-serif;--disp:"Oswald","Arial Narrow",sans-serif}
+:root{--a-bg:#f5f7fa;--a-panel:#fff;--a-side:#1b2b45;--a-side-2:#16233a;--a-side-hi:#24395c;--a-ink:#16233a;--a-ink-soft:#5b6a80;--a-faint:#64728a;--a-line:#e4e9f0;--a-brand:#d81f2a;--a-accent:#15327f;--a-ok:#166b3f;--a-warn:#8f5500;--r:8px;--font:"Hanken Grotesk",system-ui,sans-serif;--disp:"Oswald","Arial Narrow",sans-serif}
 *,*::before,*::after{box-sizing:border-box}*{margin:0}
 [hidden]{display:none!important}
 body{font-family:var(--font);background:var(--a-bg);color:var(--a-ink);-webkit-font-smoothing:antialiased}
@@ -15,7 +15,7 @@ a{color:var(--a-accent)}a:hover{color:var(--a-brand)}
 .side__brand b{font-family:var(--disp);font-weight:700;font-size:20px;letter-spacing:.01em;display:block;text-transform:uppercase}
 .side__brand span{font-size:12.5px;color:rgba(255,255,255,.55)}
 .side__nav{padding:12px 0;overflow-y:auto;flex:1}
-.side__nav button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;color:rgba(255,255,255,.72);padding:8px 24px;font-size:15px;border-left:3px solid transparent}
+.side__nav button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;color:rgba(255,255,255,.72);padding:7px 24px;font-size:14.5px;border-left:3px solid transparent}
 .side__nav button:hover{background:var(--a-side-2);color:#fff}
 .side__nav button.active{background:var(--a-side-hi);color:#fff;border-left-color:var(--a-brand);font-weight:600}
 .side__nav .count{margin-left:auto;background:var(--a-brand);color:#fff;font-size:11.5px;font-weight:700;padding:1px 7px;border-radius:999px}
@@ -23,6 +23,14 @@ a{color:var(--a-accent)}a:hover{color:var(--a-brand)}
 .side__foot button{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);color:#fff;border-radius:6px;padding:9px 12px;font-size:13.5px}
 .side__foot>div{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}
 .side__foot button:hover{background:rgba(255,255,255,.16)}
+
+.side__gruppe{padding-bottom:10px}
+.side__gruppe>span{display:block;padding:8px 24px 5px;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.1em;color:rgba(255,255,255,.62)}
+
+/* Schmale Scrollbalken passend zum Hintergrund */
+*{scrollbar-width:thin;scrollbar-color:#b9c3d2 transparent}
+.side__nav{scrollbar-color:rgba(255,255,255,.28) transparent;overscroll-behavior:contain}
+.side__nav:hover{scrollbar-color:rgba(255,255,255,.5) transparent}
 
 /* Main */
 .main{display:flex;flex-direction:column;min-width:0}
@@ -53,6 +61,17 @@ a{color:var(--a-accent)}a:hover{color:var(--a-brand)}
 .tile span{font-size:13.5px;color:var(--a-ink-soft)}
 .tile.brand{background:var(--a-side);color:#fff;border-color:var(--a-side)}
 .tile.brand span{color:rgba(255,255,255,.7)}
+
+.zwischen{font-family:var(--disp);font-size:21px;font-weight:700;margin:32px 0 14px}
+.zweispaltig{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:0 24px}
+.liste{list-style:none;padding:0}
+.liste li{display:grid;grid-template-columns:92px minmax(0,1fr) auto;gap:14px;align-items:center;padding:13px 18px;border-bottom:1px solid var(--a-line);font-size:14.5px}
+.liste li:last-child{border-bottom:0}
+.liste small{display:block;font-size:13px;color:var(--a-faint)}
+.schnell{display:grid;gap:10px}
+.schnell .btn{text-align:left;padding:14px 18px}
+.schnell .btn::after{content:"→";float:right;color:var(--a-brand)}
+@media (max-width:900px){.zweispaltig{grid-template-columns:minmax(0,1fr)}}
 
 /* Tables */
 .card{background:var(--a-panel);border:1px solid var(--a-line);border-radius:var(--r);overflow:hidden;overflow-x:auto;-webkit-overflow-scrolling:touch}
@@ -100,6 +119,14 @@ td.actions button{margin-left:6px}
 .detail div{display:grid;grid-template-columns:130px 1fr;gap:14px;font-size:14.5px}
 .detail dt{color:var(--a-faint);font-size:12px;text-transform:uppercase;letter-spacing:.08em;padding-top:2px}
 
+.sheet__body form,.card>form,form.card{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.sheet__body form .btn,form.card .btn{justify-self:start}
+.sheet__body .group-title{margin:12px 0 10px}
+.field{align-content:start}
+.grid2{align-items:start}
+.sheet__foot{position:sticky;bottom:-40px}
+.modal{scroll-padding-bottom:130px}
+
 /* Login */
 .login{min-height:100vh;display:grid;place-items:center;padding:24px;background:var(--a-side)}
 .login__box{background:#fff;border-radius:12px;padding:34px;width:min(400px,100%);display:grid;gap:16px}
@@ -109,7 +136,7 @@ td.actions button{margin-left:6px}
 .toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:var(--a-side);color:#fff;padding:12px 20px;border-radius:999px;font-size:14px;z-index:60;box-shadow:0 14px 30px -10px rgba(0,0,0,.4)}
 .toast[hidden]{display:none}
 
-@media (max-width:900px){.layout{grid-template-columns:1fr}.side{position:static;height:auto}.side__nav{display:flex;flex-wrap:wrap;padding:8px}.side__nav button{width:auto;border-left:0;border-bottom:3px solid transparent;padding:9px 14px}.side__nav button.active{border-left:0;border-bottom-color:var(--a-brand)}.content{padding:20px}.grid2{grid-template-columns:1fr}}
+@media (max-width:900px){.layout{grid-template-columns:1fr}.side{position:static;height:auto}.side__nav{padding:8px}.side__gruppe{display:flex;flex-wrap:wrap}.side__gruppe>span{width:100%;padding:8px 14px 2px}.side__nav button{width:auto;border-left:0;border-bottom:3px solid transparent;padding:9px 14px}.side__nav button.active{border-left:0;border-bottom-color:var(--a-brand)}.content{padding:20px}.grid2{grid-template-columns:1fr}}
 
 .uprow{display:grid;gap:5px;margin-top:6px}
 .uprow input[type=file]{font-size:13px;color:var(--a-ink-soft)}
@@ -194,6 +221,7 @@ td.actions button{margin-left:6px}
 }
 @media (max-width:760px){
 .tiles{grid-template-columns:1fr 1fr;gap:10px}
+.tiles .tile:first-child:nth-last-child(odd){grid-column:1/-1}
 .tile{padding:14px}
 .content .card table,.content .card tbody,.content .card tr,.content .card td{display:block;min-width:0}
 .content .card thead{display:none}

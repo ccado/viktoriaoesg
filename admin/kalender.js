@@ -5,7 +5,7 @@ import { render } from './ansicht.js';
 
 let calMonth = (() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() }; })();
 
-function kalenderEintraege() {
+export function kalenderEintraege() {
   const list = [];
   (app.inhalte.events || []).forEach((e) => list.push({ date: e.date, time: e.time, title: e.title, art: 'Termin', extra: e.place || '' }));
   (app.inhalte.teams || []).forEach((t) => (t.matches || []).forEach((m) => {
