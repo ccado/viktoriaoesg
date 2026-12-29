@@ -223,14 +223,6 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; line-height: .98; le
   margin-top: 22px; color: rgba(255,255,255,.92);
 }
 .hero__cta { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 34px; }
-.hero__strip {
-  margin-top: clamp(34px, 5vw, 56px); padding-top: 22px;
-  border-top: 1px solid rgba(255,255,255,.2);
-  display: flex; flex-wrap: wrap; gap: clamp(20px, 5vw, 64px);
-}
-.hero__strip div { display: flex; flex-direction: column; gap: 2px; }
-.hero__strip b { font-family: var(--display); font-weight: 700; font-size: clamp(26px, 3.4vw, 40px); line-height: 1; }
-.hero__strip span { font-size: 12.5px; letter-spacing: .04em; color: rgba(255,255,255,.72); text-transform: uppercase; font-family: var(--display); font-weight: 500; }
 
 /* ====================================================================
    TICKER
@@ -257,6 +249,19 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; line-height: .98; le
 .eyebrow-link { font-family: var(--display); font-weight: 600; text-transform: uppercase; letter-spacing: .1em; font-size: 13px; color: var(--brand); display: inline-flex; gap: 8px; align-items: center; }
 .eyebrow-link .arr { transition: transform .2s ease; }
 .eyebrow-link:hover .arr { transform: translateX(4px); }
+
+/* ===== Stats band ===================================================*/
+.stats { background: var(--brand); color: var(--brand-ink); }
+.stats__grid {
+  display: grid; grid-template-columns: repeat(4, 1fr);
+  border-left: 1px solid color-mix(in srgb, var(--brand-ink) 22%, transparent);
+}
+.stat {
+  padding: clamp(34px, 4vw, 52px) clamp(18px,2.4vw,34px);
+  border-right: 1px solid color-mix(in srgb, var(--brand-ink) 22%, transparent);
+}
+.stat b { font-family: var(--display); font-weight: 700; font-size: clamp(42px, 5.4vw, 72px); line-height: .9; display: block; }
+.stat span { display: block; margin-top: 8px; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; opacity: 1; font-family: var(--display); font-weight: 500; }
 
 /* ===== Abteilungen ==================================================*/
 .dept-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
@@ -356,6 +361,7 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; line-height: .98; le
   .dept-grid { grid-template-columns: repeat(2, 1fr); }
   .news-grid { grid-template-columns: 1fr; }
   .sponsors__grid { grid-template-columns: repeat(3, 1fr); }
+  .stats__grid { grid-template-columns: repeat(2, 1fr); }
   .join__grid, .contact__grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 560px) {
@@ -411,16 +417,12 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; line-height: .98; le
 .row-cta { display: flex; gap: 12px; flex-wrap: wrap; }
 
 .team-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
-.team-card { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 18px; padding: 16px 20px 16px 16px; background: var(--paper-2); border: 1px solid var(--line); border-radius: var(--radius-lg); }
-.team-card__nr, .team-card__img { width: 76px; height: 76px; border-radius: var(--radius); }
-.team-card__nr { display: grid; place-items: center; font-family: var(--display); font-weight: 700; font-size: 34px; letter-spacing: -.01em; background: var(--brand-2); color: var(--brand-2-ink); }
-.team-card__nr--sen { background: var(--brand); color: var(--brand-ink); }
-.team-card__body { min-width: 0; }
-.team-card h3 { font-size: 21px; text-transform: uppercase; }
-.team-card .tag { margin-top: 7px; }
-.team-card p { font-size: 14px; line-height: 1.4; color: var(--ink-soft); margin-top: 5px; }
-.team-card p + p { color: var(--ink-faint); font-size: 13px; margin-top: 2px; }
-.team-card > .arr { color: var(--brand); font-size: 18px; }
+.team-card { background: var(--paper-2); border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; }
+.team-card__img { aspect-ratio: 16/10; }
+.team-card__body { padding: 18px 20px 20px; }
+.team-card h3 { font-size: 22px; text-transform: uppercase; }
+.team-card .tag { margin-top: 9px; }
+.team-card p { margin-top: 9px; font-size: 14.5px; color: var(--ink-soft); }
 .team-gruppe + .team-gruppe { margin-top: 44px; }
 .team-gruppe .group-title { line-height: 1.55; }
 .filter { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 34px; }
@@ -544,7 +546,7 @@ a:not(.btn):hover { color: var(--brand-2); }
 .player strong { font-family: var(--display); font-weight: 600; text-transform: uppercase; font-size: 16px; display: block; line-height: 1.1; }
 .player span { font-size: 13px; color: var(--ink-faint); }
 .avatar--img { object-fit: cover; }
-.team-card { color: inherit; transition: transform .2s ease, box-shadow .25s ease; }
+.team-card { color: inherit; display: block; transition: transform .2s ease, box-shadow .25s ease; }
 .team-card:hover { transform: translateY(-4px); box-shadow: 0 22px 46px -26px rgba(0,0,0,.35); }
 
 /* Burger */
@@ -584,13 +586,15 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px soli
 
 /* ===== Feinschliff ==================================================*/
 .kicker + h2 { margin-top: 12px; }
-/* Karten: Überschriften ruhig in Schwarz, Rot bleibt für Akzente */
-.dept h3, .news h3, .team-card h3, .doc__name { color: var(--ink); }
 .team-card[hidden], .team-gruppe[hidden] { display: none; }
 .intro { max-width: 520px; }
 .intro .eyebrow-link { margin-top: 16px; }
 @media (max-width: 700px) {
-  .team-grid { gap: 10px; }
+  .team-grid { grid-template-columns: 1fr 1fr; gap: 12px; }
+  .team-card__body { padding: 13px 14px 15px; }
+  .team-card h3 { font-size: 17px; }
+  .team-card p { font-size: 13px; overflow-wrap: anywhere; }
+  .team-card .tag { font-size: 10px; padding: 3px 7px; }
   .filter { flex-wrap: nowrap; overflow-x: auto; margin-inline: calc(var(--gut) * -1); padding-inline: var(--gut); scrollbar-width: none; }
   .filter button { flex: none; }
 }
@@ -602,10 +606,4 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px soli
 .prose-grid > *, .form-grid > * { min-width: 0; }
 .fact dd { overflow-wrap: anywhere; }
 html { scrollbar-color: var(--line-2) var(--paper); }
-.section--anschluss { padding-top: 0; }
 .panel__body > .muted { padding: 14px 0 8px; }
-@media (max-width: 360px) {
-  .team-card { gap: 12px; padding: 12px; }
-  .team-card__nr, .team-card__img { width: 54px; height: 54px; font-size: 25px; }
-  .team-card h3 { font-size: 18px; }
-}
