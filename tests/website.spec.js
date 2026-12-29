@@ -190,3 +190,15 @@ test('Sehr schmales Handy: Abteilung und Mannschaft ohne Überbreite', async ({ 
     expect(await page.evaluate(() => [...document.querySelectorAll('#app .factbox, #app .wrap')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).length), h).toBe(0);
   }
 });
+test('Mannschaften: Filter nach Altersklasse', async ({ page }) => {
+  await start(page, { inhalt: null });
+  await page.goto('index.html#/mannschaften');
+  const sichtbar = page.locator('.team-card:visible');
+  await expect(sichtbar).toHaveCount(20);
+  await page.click('#teamFilter >> text=C-Jugend');
+  await expect(sichtbar).toHaveCount(2);
+  await expect(page.locator('.team-gruppe:visible')).toHaveCount(1);
+  await expect(page.locator('#teamFilter [aria-pressed=true]')).toHaveText('C-Jugend');
+  await page.click('#teamFilter >> text=Alle');
+  await expect(sichtbar).toHaveCount(20);
+});

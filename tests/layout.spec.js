@@ -30,3 +30,10 @@ test('Handy: Kader-Fenster bleibt im Bildschirm', async ({ page }) => {
   await page.goto('admin.html#teams'); await page.click('[data-kader]');
   expect(await page.locator('#modal').evaluate((m) => m.scrollWidth - m.clientWidth)).toBeLessThanOrEqual(0);
 });
+test('Dashboard zeigt, was ansteht', async ({ page }) => {
+  await start(page, { angemeldet: true, db: { submissions: [antrag()], tasks: [{ id: 't1', dept: 'fussball', title: 'Trikots waschen', status: 'offen', due_date: '2099-05-01' }] } });
+  await page.goto('admin.html');
+  await expect(page.locator('h1')).toHaveText('Hallo Test');
+  await expect(page.locator('.tiles')).toContainText('1Offene Aufgabe');
+  await expect(page.locator('.liste')).toContainText('Trikots waschen');
+});
