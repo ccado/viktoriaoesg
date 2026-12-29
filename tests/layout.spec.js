@@ -47,3 +47,19 @@ test('Langes Fenster: Felder liegen bei Tastaturbedienung nicht unter der Fußle
     expect(unten).toBeLessThanOrEqual(1);
   }
 });
+test('Dashboard-Diagramme zeigen die richtigen Zahlen', async ({ page }) => {
+  const d = new Date(); d.setDate(1);
+  const eintrag = (id, x) => Object.assign(antrag(), { id, created_at: d.toISOString() }, x);
+  await start(page, { angemeldet: true, db: { submissions: [eintrag('1'), eintrag('2', { type: 'Probetraining', status: 'erledigt' }), eintrag('3', { type: '<img src=x>', dept: '<b>x</b>' }), eintrag('4', { type: 'Probetraining' })] } });
+  await page.goto('admin.html');
+  await expect(page.locator('.saeulen li')).toHaveCount(6);
+  await expect(page.locator('.saeulen li').last()).toHaveAttribute('aria-label', /4 Anfragen, 2 Probetraining, 1 Mitgliedsantrag, 1 Sonstige/);
+  await expect(page.locator('.balken')).toContainText('<b>x</b>');
+  await expect(page.locator('.ring')).toContainText('25 %');
+  await page.locator('.saeulen li').last().focus();
+  await expect(page.locator('.tipp').last()).toBeVisible();
+  expect(await page.locator('.diagramm').first().evaluate((k) => getComputedStyle(k).overflowY)).toBe('visible');
+  const zahl = await page.locator('.plot b').last().boundingBox(), saeule = await page.locator('.saeule').last().boundingBox();
+  expect(zahl.y + zahl.height).toBeLessThanOrEqual(saeule.y + 1);
+  await expect(page.locator('#nav .sym')).toHaveCount(19);
+});

@@ -15,7 +15,7 @@ a{color:var(--a-accent)}a:hover{color:var(--a-brand)}
 .side__brand b{font-family:var(--disp);font-weight:700;font-size:20px;letter-spacing:.01em;display:block;text-transform:uppercase}
 .side__brand span{font-size:12.5px;color:rgba(255,255,255,.55)}
 .side__nav{padding:12px 0;overflow-y:auto;flex:1}
-.side__nav button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;color:rgba(255,255,255,.72);padding:7px 24px;font-size:14.5px;border-left:3px solid transparent}
+.side__nav button{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:none;border:0;color:rgba(255,255,255,.72);padding:7px 24px;font-size:14.5px;border-left:3px solid transparent}
 .side__nav button:hover{background:var(--a-side-2);color:#fff}
 .side__nav button.active{background:var(--a-side-hi);color:#fff;border-left-color:var(--a-brand);font-weight:600}
 .side__nav .count{margin-left:auto;background:var(--a-brand);color:#fff;font-size:11.5px;font-weight:700;padding:1px 7px;border-radius:999px}
@@ -31,6 +31,9 @@ a{color:var(--a-accent)}a:hover{color:var(--a-brand)}
 *{scrollbar-width:thin;scrollbar-color:#b9c3d2 transparent}
 .side__nav{scrollbar-color:rgba(255,255,255,.28) transparent;overscroll-behavior:contain}
 .side__nav:hover{scrollbar-color:rgba(255,255,255,.5) transparent}
+
+.side__nav .sym{opacity:.7}
+.side__nav .active .sym{opacity:1}
 
 /* Main */
 .main{display:flex;flex-direction:column;min-width:0}
@@ -61,6 +64,52 @@ a{color:var(--a-accent)}a:hover{color:var(--a-brand)}
 .tile span{font-size:13.5px;color:var(--a-ink-soft)}
 .tile.brand{background:var(--a-side);color:#fff;border-color:var(--a-side)}
 .tile.brand span{color:rgba(255,255,255,.7)}
+
+/* Symbole und Diagramme */
+.sym{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tile{position:relative}
+.tile .sym{position:absolute;right:18px;top:18px;width:26px;height:26px;color:var(--a-accent);opacity:.55}
+.tile.brand .sym{color:#fff}
+.schnell .btn{display:flex;align-items:center;gap:12px}
+.schnell .btn::after{margin-left:auto}
+.schnell .sym{color:var(--a-accent)}
+.diagramme{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1.2fr) minmax(0,.7fr);gap:16px;margin-top:16px}
+.card.diagramm{padding:20px 22px;display:flex;flex-direction:column;overflow:visible}
+.diagramm h2{font-size:14.5px;font-weight:600}
+.reihe-a{background:#2a5bc8}.reihe-b{background:#d81f2a}.reihe-c{background:#1f9e8a}
+.legende{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:8px;font-size:13px;color:var(--a-ink-soft)}
+.legende i,.tipp i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:7px}
+.saeulen{list-style:none;padding:0;margin-top:auto;display:grid;grid-template-columns:repeat(6,1fr);height:184px;padding-top:12px}
+.saeulen li{position:relative;display:grid;grid-template-rows:minmax(0,1fr) auto;justify-items:center;border-radius:6px}
+.saeulen li:hover,.saeulen li:focus-visible{background:#f2f5f9;outline:0}
+.saeulen li:focus-visible{outline:2px solid var(--a-accent)}
+.plot{height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
+.plot b{font-size:13px;font-weight:600;line-height:20px}
+.saeule{width:24px;display:flex;flex-direction:column-reverse;gap:2px}
+.saeulen li>span{width:100%;text-align:center;border-top:1px solid var(--a-line);padding:6px 0 4px;font-size:12.5px;color:var(--a-ink-soft)}
+.saeule i:last-child{border-radius:4px 4px 0 0}
+.tipp{display:none;position:absolute;bottom:calc(100% - 6px);left:50%;transform:translateX(-50%);z-index:3;width:max-content;background:var(--a-side);color:#fff;border-radius:8px;padding:10px 14px;font-size:13px;box-shadow:0 10px 26px -10px rgba(16,24,38,.6);pointer-events:none}
+.tipp strong{display:block;margin-bottom:5px}
+.tipp div{display:flex;align-items:center;padding:2px 0}
+.tipp em{font-style:normal;font-weight:600;margin-left:auto;padding-left:18px}
+.saeulen li:hover .tipp,.saeulen li:focus-visible .tipp{display:block}
+.saeulen li:first-child .tipp{left:0;transform:none}.saeulen li:last-child .tipp{left:auto;right:0;transform:none}
+.balken{list-style:none;padding:0;margin-top:16px;display:grid;gap:13px}
+.balken span{display:block;font-size:13.5px;color:var(--a-ink-soft);margin-bottom:4px;overflow-wrap:anywhere}
+.balken div{display:flex;align-items:center;gap:9px;padding-right:30px}
+.balken i{height:12px;border-radius:0 4px 4px 0;background:#2a5bc8;flex:none;max-width:100%}
+.balken b{font-size:13.5px;font-weight:600}
+.stand{align-items:center;text-align:center}
+.stand h2{align-self:flex-start}
+.ring{position:relative;width:132px;margin:auto}
+.ring svg{display:block;width:100%}
+.ring circle{fill:none;stroke:#e4e9f0;stroke-width:9}
+.ring .voll{stroke:#166b3f;stroke-linecap:round}
+.ring b{position:absolute;inset:0;display:grid;place-items:center;font-family:var(--disp);font-size:27px}
+.stand p{font-size:13.5px;color:var(--a-ink-soft)}
+@media (max-width:1180px){.diagramme{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}.diagramm:first-child{grid-column:1/-1}}
+@media (max-width:600px){.diagramme{grid-template-columns:minmax(0,1fr)}.ring{margin:14px auto}}
+@media (forced-colors:active){.saeule i,.balken i,.legende i{forced-color-adjust:none}}
 
 .zwischen{font-family:var(--disp);font-size:21px;font-weight:700;margin:32px 0 14px}
 .zweispaltig{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:0 24px}
