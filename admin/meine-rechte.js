@@ -27,11 +27,11 @@ export function meineRechte() {
       <div class="grid2">
         <div class="field"><label>Gewünschte Rechtestufe</label><select name="wish_role">${Object.keys(ROLE_LABEL).map((r) => `<option value="${r}"${p.role === r ? ' selected' : ''}>${ROLE_LABEL[r]}</option>`).join('')}</select></div>
       </div>
+      <label class="check"><input type="checkbox" name="wish_alle" value="ja" /> Alle Bereiche</label>
       <div class="field"><label>Gewünschte Abteilungen</label>
         <div class="chips">${app.inhalte.depts.map((d) => `<label class="chip"><input type="checkbox" name="wish_depts" value="${esc(d.name)}" /> ${esc(d.name)}</label>`).join('')}</div></div>
       <div class="field"><label>Gewünschte Mannschaften</label>
-        <div class="chips">${app.inhalte.teams.map((t) => `<label class="chip"><input type="checkbox" name="wish_teams" value="${esc(t.name)}" /> ${esc(t.name)}</label>`).join('')}</div>
-        <small>Nichts auswählen bedeutet: Rechte für alle Bereiche.</small></div>
+        <div class="chips">${app.inhalte.teams.map((t) => `<label class="chip"><input type="checkbox" name="wish_teams" value="${esc(t.name)}" /> ${esc(t.name)}</label>`).join('')}</div></div>
       <div class="field"><label>Begründung</label><textarea name="reason" style="min-height:90px" placeholder="Warum brauchst du die Rechte?"></textarea></div>
       <button class="btn" type="submit">Anfrage senden</button>
     </form>`}
@@ -50,10 +50,12 @@ export function wireMeineRechte() {
   if (rf) rf.addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(rf);
+    const bereiche = fd.get('wish_alle') ? 'alle Bereiche' : fd.getAll('wish_depts').concat(fd.getAll('wish_teams')).map(String).join(', ');
+    if (!bereiche) { toast('Bitte mindestens einen Bereich auswählen'); return; }
     const res = await DB.addRequest({
       name: (app.myProfile && app.myProfile.name) || '',
       wish_role: String(fd.get('wish_role')),
-      wish_scope: fd.getAll('wish_depts').concat(fd.getAll('wish_teams')).map(String).join(', ') || 'alle Bereiche',
+      wish_scope: bereiche,
       reason: String(fd.get('reason') || '')
     });
     if (!res.ok) { toast('Fehler: ' + res.error); return; }

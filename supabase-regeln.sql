@@ -23,7 +23,8 @@ create policy "anfragen anlegen" on public.submissions for insert to anon, authe
 -- 3) Abteilungszugänge finden ihre Anfragen (Formular speichert Namen, Rechte nutzen Kurznamen)
 create or replace function public.anfrage_sichtbar(d text, t text) returns boolean
 language sql stable security definer set search_path = public as $$
-  select public.is_admin() or public.scope_offen() or d is null
+  select public.is_admin() or public.scope_offen()
+      or (d is null and cardinality(public.my_depts()) + cardinality(public.my_teams()) > 0)
       or public.kurzname(d) = any(public.my_depts())
       or (coalesce(t, '') <> '' and public.kurzname(t) = any(public.my_teams()));
 $$;
@@ -208,11 +209,104 @@ drop policy if exists "rechteanfrage stellen" on public.rights_requests;
 create policy "rechteanfrage stellen" on public.rights_requests for insert to authenticated
   with check (user_id = auth.uid() and status = 'offen' and public.zweiter_faktor_ok());
 
--- 8) Hilfsfunktionen nicht öffentlich aufrufbar
+-- 8) "Alle Bereiche" ist eine bewusste Auswahl. Ohne Auswahl sieht ein Zugang nichts (Admins immer alles).
+--    Nur beim ersten Lauf: Zugänge, die bisher ohne Auswahl alles sahen, behalten das ausdrücklich.
+do $$ begin
+  if not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'profiles' and column_name = 'alle_bereiche') then
+    alter table public.profiles add column alle_bereiche boolean not null default false;
+    alter table public.invites add column alle_bereiche boolean not null default false;
+    update public.profiles set alle_bereiche = true
+      where approved and role <> 'admin' and cardinality(coalesce(scope_depts, '{}')) = 0 and cardinality(coalesce(scope_teams, '{}')) = 0;
+  end if;
+end $$;
+create or replace function public.scope_offen() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select alle_bereiche from profiles where id = auth.uid()), false);
+$$;
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare inv public.invites;
+begin
+  select * into inv from public.invites where lower(email) = lower(new.email);
+  insert into public.profiles (id, email, name, phone, funktion, role, approved, scope_depts, scope_teams, alle_bereiche)
+  values (new.id, new.email, coalesce(inv.name, new.raw_user_meta_data->>'name', ''), inv.phone, inv.funktion,
+    coalesce(inv.role, 'redaktion'), false,  -- nie automatisch: ein Admin schaltet unter "Zugänge" frei
+    coalesce(inv.scope_depts, '{}'), coalesce(inv.scope_teams, '{}'), coalesce(inv.alle_bereiche, false))
+  on conflict (id) do nothing;
+  if inv.email is not null then delete from public.invites where lower(email) = lower(new.email); end if;
+  return new;
+end $$;
+
+-- 9) Bankdaten liegen getrennt und sind nur für Admins lesbar.
+--    Beim Eingang eines Antrags werden sie automatisch abgetrennt, bei der Übernahme kommen sie auch zum Mitglied.
+--    Gelöscht werden sie, sobald es weder den Antrag noch das Mitglied gibt.
+create table if not exists public.bankdaten (
+  id            uuid primary key default gen_random_uuid(),
+  submission_id uuid unique references public.submissions(id) on delete set null deferrable initially deferred,
+  member_id     uuid unique references public.members(id) on delete set null,
+  daten         jsonb not null,
+  created_at    timestamptz not null default now()
+);
+alter table public.bankdaten enable row level security;
+revoke all on public.bankdaten from anon, authenticated;
+grant select, insert, update, delete on public.bankdaten to authenticated;
+drop policy if exists "bankdaten nur admins" on public.bankdaten;
+create policy "bankdaten nur admins" on public.bankdaten for all to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+
+create or replace function public.bankdaten_abtrennen() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare felder text[] := array['Kontoinhaber', 'IBAN', 'BIC', 'Kreditinstitut', 'SEPA-Mandat']; teil jsonb;
+begin
+  if new.payload is null or jsonb_typeof(new.payload) <> 'object' or not (new.payload ?| felder)
+    or length(new.payload::text) > 10000 then return new; end if; -- zu groß: lehnt die Regel danach ab
+  -- Schon vorhandene Kennung: Das Einfügen scheitert ohnehin, bestehende Bankdaten nicht anfassen
+  if tg_op = 'INSERT' and exists (select 1 from submissions where id = new.id) then return new; end if;
+  select jsonb_object_agg(key, value) into teil from jsonb_each(new.payload) where key = any (felder);
+  insert into bankdaten (submission_id, daten) values (new.id, teil)
+    on conflict (submission_id) do update set daten = bankdaten.daten || excluded.daten;
+  new.payload := new.payload - felder;
+  return new;
+end $$;
+drop trigger if exists bankdaten_abtrennen on public.submissions;
+create trigger bankdaten_abtrennen before insert or update of payload on public.submissions
+  for each row execute function public.bankdaten_abtrennen();
+
+create or replace function public.bankdaten_mitnehmen() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'DELETE' then
+    if tg_table_name = 'members' then delete from bankdaten where member_id = old.id and submission_id is null;
+    else delete from bankdaten where submission_id = old.id and member_id is null; end if;
+    return old;
+  end if;
+  update bankdaten set member_id = new.member_id
+    where submission_id = new.id and member_id is null
+      and exists (select 1 from members m where m.id = new.member_id)
+      and not exists (select 1 from bankdaten b where b.member_id = new.member_id);
+  return new;
+end $$;
+drop trigger if exists bankdaten_uebernahme on public.submissions;
+create trigger bankdaten_uebernahme after update of member_id on public.submissions
+  for each row when (new.member_id is not null) execute function public.bankdaten_mitnehmen();
+drop trigger if exists bankdaten_loeschen on public.submissions;
+create trigger bankdaten_loeschen before delete on public.submissions
+  for each row execute function public.bankdaten_mitnehmen();
+
+drop trigger if exists bankdaten_loeschen on public.members;
+create trigger bankdaten_loeschen before delete on public.members
+  for each row execute function public.bankdaten_mitnehmen();
+
+-- Bestehende Anträge: löst das Abtrennen aus
+update public.submissions set payload = payload
+  where payload ?| array['Kontoinhaber', 'IBAN', 'BIC', 'Kreditinstitut', 'SEPA-Mandat'];
+
+-- 10) Hilfsfunktionen nicht öffentlich aufrufbar
 do $$ declare f record; begin
   for f in select p.oid::regprocedure as sig from pg_proc p where pronamespace = 'public'::regnamespace and prosecdef and proname <> 'rls_auto_enable' loop
     execute format('revoke execute on function %s from public, anon', f.sig);
     execute format('grant execute on function %s to authenticated', f.sig);
   end loop;
 end $$;
-revoke execute on function public.handle_new_user(), public.notify_new_submission() from authenticated;
+revoke execute on function public.handle_new_user(), public.notify_new_submission(),
+  public.bankdaten_abtrennen(), public.bankdaten_mitnehmen() from authenticated;

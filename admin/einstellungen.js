@@ -1,5 +1,5 @@
 /* Einstellungen, Export und Import */
-import { S, app } from './zustand.js';
+import { DB, S, app } from './zustand.js';
 import { el, esc, heute, toast } from './basis.js';
 import { uploadRow, wireUploads } from './felder.js';
 import { canEdit, isAdminRole } from './rechte.js';
@@ -32,15 +32,18 @@ export function settings() {
   </form>`;
 }
 
-  export function exportJson() {
+export async function exportJson() {
+  const bank = isAdminRole() && DB.features.bankdaten ? await DB.alleBankdaten() : null;
   const daten = { erstellt: new Date().toISOString(), content: app.inhalte, submissions: app.anfragen, intern: app.internRows };
+  if (bank) daten.bankdaten = bank;
   const url = URL.createObjectURL(new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }));
   const a = document.createElement('a');
   a.href = url;
   a.download = 'oesg-viktoria-sicherung-' + heute() + '.json';
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
-  toast('Sicherung erstellt. Sie enthält persönliche Daten und Bankdaten, bitte geschützt ablegen.');
+  toast(bank ? 'Sicherung erstellt. Sie enthält persönliche Daten und Bankdaten, bitte geschützt ablegen.'
+    : 'Sicherung erstellt, aber ohne Bankdaten' + (isAdminRole() ? ', sie konnten nicht geladen werden.' : '. Die sehen nur Admins.') + ' Sie enthält persönliche Daten, bitte geschützt ablegen.');
 }
 /* Nur Website-Inhalte. Anfragen und Mitglieder werden nie aus einer Datei eingespielt. */
 export async function importJson(e) {

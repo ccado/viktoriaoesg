@@ -2,7 +2,7 @@
 import { DB, app } from './zustand.js';
 import { closeModal, el, esc, openModal, table, toast } from './basis.js';
 import { uploadRow, wireUploads } from './felder.js';
-import { ROLE_INFO, ROLE_LABEL, hasScope } from './rechte.js';
+import { ROLE_INFO, ROLE_LABEL, hasScope, alleBereiche, scopeText } from './rechte.js';
 import { render } from './ansicht.js';
 
 export function zugaenge() {
@@ -12,7 +12,7 @@ export function zugaenge() {
       <span class="t-title" style="display:inline">${esc(p.name || '(ohne Namen)')}</span>
       <span class="t-sub">${esc(p.email || '')}${p.phone ? ' · ' + esc(p.phone) : ''}</span></td>
     <td>${esc(p.funktion || '—')}</td>
-    <td><span class="pill">${esc(ROLE_LABEL[p.role] || p.role)}</span></td>
+    <td><span class="pill">${esc(ROLE_LABEL[p.role] || p.role)}</span><span class="t-sub">${esc(scopeText(p))}</span></td>
     <td>${p.approved ? '<span class="pill angenommen">freigeschaltet</span>' : '<span class="pill wartet">wartet auf Freigabe</span>'}</td>
     <td class="actions">${admin && p.id === app.myProfile.id ? `<button class="btn sm ghost" data-editp="${esc(p.id)}">Bearbeiten</button>` : admin ? `
       <button class="btn sm ghost" data-editp="${esc(p.id)}">Bearbeiten</button>
@@ -46,7 +46,7 @@ export function zugaenge() {
       <td class="actions">${r.status === 'offen' ? `<button class="btn sm ok" data-reqok="${esc(r.id)}">Genehmigen</button>
         <button class="btn sm danger" data-reqno="${esc(r.id)}">Ablehnen</button>` : ''}</td>
     </tr>`).join(''))}</div>
-    <p class="t-sub" style="margin-top:10px">Genehmigen setzt die gewünschte Rechtestufe. Bereiche danach im Profil anhaken.</p>` : ''}`;
+    <p class="t-sub" style="margin-top:10px">Genehmigen setzt die gewünschte Rechtestufe und die Bereiche.</p>` : ''}`;
 }
 
 function scopeFields(p) {
@@ -54,12 +54,17 @@ function scopeFields(p) {
     return '<p class="t-sub">Zuständigkeiten pro Abteilung und Mannschaft sind noch nicht eingerichtet. Dafür einmal <b>supabase-zustaendigkeit.sql</b> im Supabase SQL Editor ausführen.</p>';
   }
   const sd = (p.scope_depts || []), st = (p.scope_teams || []);
-  return `<div class="field"><label>Zuständig für Abteilungen</label>
+  const alle = !DB.features.alle ? '' : `<label class="check"><input type="checkbox" name="alle_bereiche" value="ja"${p.alle_bereiche ? ' checked' : ''} /> Alle Bereiche</label>
+    <p class="t-sub">Oder nur einzelne Bereiche. Mit „Alle Bereiche“ zählt die Einzelauswahl nicht:</p>`;
+  return `${alle}<div class="field"><label>Zuständig für Abteilungen</label>
       <div class="chips">${app.inhalte.depts.map((d) => `<label class="chip"><input type="checkbox" name="scope_depts" value="${esc(d.slug)}"${sd.indexOf(d.slug) >= 0 ? ' checked' : ''} /> ${esc(d.name)}</label>`).join('')}</div></div>
     <div class="field"><label>Zuständig für Mannschaften</label>
       <div class="chips">${app.inhalte.teams.map((t) => `<label class="chip"><input type="checkbox" name="scope_teams" value="${esc(t.slug || t.id)}"${st.indexOf(t.slug || t.id) >= 0 ? ' checked' : ''} /> ${esc(t.name)}</label>`).join('')}</div>
-      <small>Nichts angehakt bedeutet: zuständig für alles. Mit Auswahl darf die Person nur diese Bereiche bearbeiten, alles andere nur ansehen.</small></div>`;
+      <small>${DB.features.alle ? 'Ohne Auswahl sieht die Person keine Anfragen und Mitglieder. Admins sehen immer alles.' : 'Nichts angehakt bedeutet: zuständig für alles.'}</small></div>`;
 }
+
+const OHNE_BEREICH = 'Es ist kein Bereich ausgewählt. Die Person sieht dann keine Anfragen und Mitglieder. Trotzdem fortfahren?';
+const bereichGewaehlt = (p) => p.role === 'admin' || alleBereiche(p) || !!(p.scope_depts || []).length || !!(p.scope_teams || []).length;
 
 function editProfile(p) {
   const ich = p.id === app.myProfile.id; // eigene Rechte nicht ändern, sonst sperrt man sich aus
@@ -91,6 +96,8 @@ function editProfile(p) {
       patch.scope_depts = fd.getAll('scope_depts').map(String);
       patch.scope_teams = fd.getAll('scope_teams').map(String);
     }
+    if (!ich && DB.features.alle) patch.alle_bereiche = fd.get('alle_bereiche') === 'ja';
+    if (!ich && patch.approved && !bereichGewaehlt(patch) && !confirm(OHNE_BEREICH)) return;
     const res = await DB.setProfile(p.id, patch);
     if (!res.ok) { toast('Fehler: ' + res.error); return; }
     app.profiles = (await DB.listProfiles()) || app.profiles;
@@ -123,7 +130,8 @@ function editInvite(inv) {
       email: mail, name: String(fd.get('name') || ''), phone: String(fd.get('phone') || ''),
       funktion: String(fd.get('funktion') || ''), role: String(fd.get('role')),
       scope_depts: hasScope() ? fd.getAll('scope_depts').map(String) : [],
-      scope_teams: hasScope() ? fd.getAll('scope_teams').map(String) : []
+      scope_teams: hasScope() ? fd.getAll('scope_teams').map(String) : [],
+      alle_bereiche: fd.get('alle_bereiche') === 'ja'
     });
     if (!res.ok) { toast('Fehler: ' + res.error); return; }
     app.invites = (await DB.listInvites()) || app.invites;
@@ -148,6 +156,7 @@ export function wireZugaenge(c) {
       } else if (hasScope() && r.wish_scope === 'alle Bereiche') {
         patch.scope_depts = []; patch.scope_teams = [];
       }
+      if (DB.features.alle && r.wish_scope) patch.alle_bereiche = r.wish_scope === 'alle Bereiche';
       const gesetzt = await DB.setProfile(p.id, patch);
       if (!gesetzt.ok) { toast('Fehler: ' + gesetzt.error); return; }
     }
@@ -181,10 +190,12 @@ export function wireZugaenge(c) {
     const res = await DB.setProfile(p.id, { role: p.role === 'admin' ? 'redaktion' : 'admin' });
     if (!res.ok) { toast('Fehler: ' + res.error); return; }
     app.profiles = (await DB.listProfiles()) || app.profiles;
-    render(); toast('Rolle geändert');
+    render();
+    toast(p.role === 'admin' && !bereichGewaehlt(Object.assign({}, p, { role: 'redaktion' })) ? 'Rolle geändert. Bitte unter „Bearbeiten“ noch die Bereiche auswählen.' : 'Rolle geändert');
   }));
   c.querySelectorAll('[data-appr]').forEach((b) => b.addEventListener('click', async () => {
     const p = app.profiles.find((x) => x.id === b.dataset.appr);
+    if (!p.approved && !bereichGewaehlt(p) && !confirm(OHNE_BEREICH)) return;
     const res = await DB.setProfile(p.id, { approved: !p.approved });
     if (!res.ok) { toast('Fehler: ' + res.error); return; }
     app.profiles = (await DB.listProfiles()) || app.profiles;

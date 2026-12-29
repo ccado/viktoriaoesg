@@ -112,6 +112,7 @@ td.actions button{margin-left:6px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--a-line);border-radius:999px;padding:6px 12px;font-size:13.5px;background:#fff;cursor:pointer}
 .chip input{width:15px;height:15px}
+form:has([name=alle_bereiche]:checked) .chips{opacity:.45;pointer-events:none}
 .chip:has(input:checked){border-color:var(--a-accent);background:#eef2f8;color:var(--a-accent);font-weight:600}
 
 .avatar-img{width:34px;height:34px;border-radius:50%;object-fit:cover;margin-right:10px;vertical-align:middle}
