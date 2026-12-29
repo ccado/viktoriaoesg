@@ -170,6 +170,12 @@
           <a class="btn" href="#/mitglied-werden" style="--bg:#fff;--fg:var(--ink);border-color:#fff">Mitglied werden <span class="arr">→</span></a>
           <a class="btn btn--ghost" href="#/abteilungen">Abteilungen ansehen</a>
         </div>
+        <div class="hero__strip">
+          <div><b>${esc(st.founded)}</b><span>Gegründet</span></div>
+          <div><b>${esc(st.members)}</b><span>Mitglieder</span></div>
+          <div><b>${C.depts.length}</b><span>Abteilungen</span></div>
+          <div><b>${C.teams.length}</b><span>Mannschaften</span></div>
+        </div>
       </div>
     </section>
 
@@ -420,7 +426,11 @@
       <div class="team-card__body">
         <h3>${esc(t.name)}</h3>
         ${t.league ? `<span class="tag">${esc(t.league)}</span>` : ''}
-        ${t.coaches ? `<p>${esc(String(t.coaches).replace(/ \(Trainer(in)?\)/g, ''))}</p>` : ''}
+        <dl class="mini">
+          <div><dt>Trainer</dt><dd>${esc(String(t.coaches || 'wird ergänzt').replace(/ \(Trainer(in)?\)/g, ''))}</dd></div>
+          <div><dt>Training</dt><dd>${esc(zeiten(t.times))}</dd></div>
+        </dl>
+        <span class="dept__link">Kader & Spielplan <span class="arr">→</span></span>
       </div>
     </a>`;
 
@@ -433,7 +443,6 @@
     <section class="section">
       <div class="wrap prose-grid">
         <div>${photo(t.image, 'rotate', 3, 'wide-img', 1400, 800)}
-          ${roster.length || matches.length ? '' : '<p class="muted" style="margin-top:18px">Kader und Spielplan werden gerade zusammengestellt. Aktuelle Spiele stehen auf fussball.de.</p>'}
           <a class="eyebrow-link" href="#/mannschaften" style="margin-top:18px">← Alle Mannschaften</a></div>
         <aside class="factbox">
           <h4>Mannschaft</h4>
@@ -446,28 +455,30 @@
           <a class="btn" href="#/kontakt?dept=${encodeURIComponent(t.dept)}" style="margin-top:18px">Probetraining anfragen <span class="arr">→</span></a>
         </aside>
       </div>
-    </section>${!roster.length ? '' : `
+    </section>
     <section class="section alt">
       <div class="wrap">
         <div class="section-head"><div><span class="kicker">Kader</span><h2 class="section-title">Unser Team</h2></div></div>
-        <div class="roster">${roster.map((p) => `
+        ${roster.length ? `<div class="roster">${roster.map((p) => `
           <div class="player"><span class="player__nr">${esc(p.nr || '')}</span>
-            <div><strong>${esc(p.name)}</strong><span>${esc(p.position || '')}</span></div></div>`).join('')}</div>
+            <div><strong>${esc(p.name)}</strong><span>${esc(p.position || '')}</span></div></div>`).join('')}</div>`
+          : '<p class="muted">Der Kader wird gerade zusammengestellt.</p>'}
       </div>
-    </section>`}${!matches.length ? '' : `
+    </section>
     <section class="section">
       <div class="wrap">
         <div class="section-head"><div><span class="kicker">Spielplan</span><h2 class="section-title">Nächste Spiele</h2></div>
           <a class="eyebrow-link" href="#/termine">Alle Termine <span class="arr">→</span></a></div>
-        <div class="panel light"><div class="panel__body">${matches.map((m) => `
+        ${matches.length ? `<div class="panel light"><div class="panel__body">${matches.map((m) => `
           <div class="ev">
             <div class="ev__date"><b>${dt(m.date).slice(0, 5)}</b><span>${esc(m.time || '')}</span></div>
             <div class="ev__main"><strong>${m.home === 'auswaerts' ? esc(m.opponent) + ' : ' + esc(C.settings.clubName) : esc(C.settings.clubName) + ' : ' + esc(m.opponent)}</strong>
               <span>${m.home === 'auswaerts' ? 'Auswärtsspiel' : 'Heimspiel'}</span></div>
             <span class="tag">${esc(m.result || 'offen')}</span>
-          </div>`).join('')}</div></div>
+          </div>`).join('')}</div></div>`
+          : '<p class="muted">Der Spielplan wird noch eingetragen. Aktuelle Spiele stehen auf fussball.de.</p>'}
       </div>
-    </section>`}`;
+    </section>`;
   }
 
   function mannschaften() {
@@ -475,7 +486,7 @@
     const klassen = [...new Set(C.teams.slice().sort((a, b) => (a.order || 0) - (b.order || 0)).map(klasse))].filter(Boolean);
     return pageHead('Mannschaften', 'Unsere Teams', 'Alle Mannschaften der ÖSG Viktoria 08, von den G-Junioren bis zu den Altherren.') + `
     <section class="section"><div class="wrap">
-      <div class="filter" id="teamFilter" role="group" aria-label="Nach Altersklasse filtern">${['Alle'].concat(klassen).map((k, i) => `<button type="button" data-k="${i ? esc(k) : ''}" aria-pressed="${!i}"${/-Jugend$/.test(k) ? ` aria-label="${esc(k)}"` : ''}>${esc(k.replace(/-Jugend$/, ''))}</button>`).join('')}</div>
+      <div class="filter" id="teamFilter" role="group" aria-label="Nach Altersklasse filtern">${['Alle'].concat(klassen).map((k, i) => `<button type="button" data-k="${i ? esc(k) : ''}" aria-pressed="${!i}">${esc(k)}</button>`).join('')}</div>
       ${groups.map((g) => `<div class="team-gruppe"><h2 class="group-title">${esc(g)}</h2><div class="team-grid">${C.teams.filter((t) => (t.group || t.dept) === g).sort((a, b) => (a.order || 0) - (b.order || 0)).map(teamCard).join('')}</div></div>`).join('')}
     </div></section>`;
   }

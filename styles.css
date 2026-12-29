@@ -223,6 +223,14 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; line-height: .98; le
   margin-top: 22px; color: rgba(255,255,255,.92);
 }
 .hero__cta { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 34px; }
+.hero__strip {
+  margin-top: clamp(34px, 5vw, 56px); padding-top: 22px;
+  border-top: 1px solid rgba(255,255,255,.2);
+  display: flex; flex-wrap: wrap; gap: clamp(20px, 5vw, 64px);
+}
+.hero__strip div { display: flex; flex-direction: column; gap: 2px; }
+.hero__strip b { font-family: var(--display); font-weight: 700; font-size: clamp(26px, 3.4vw, 40px); line-height: 1; }
+.hero__strip span { font-size: 12.5px; letter-spacing: .04em; color: rgba(255,255,255,.72); text-transform: uppercase; font-family: var(--display); font-weight: 500; }
 
 /* ====================================================================
    TICKER
@@ -419,10 +427,8 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; line-height: .98; le
 .team-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
 .team-card { background: var(--paper-2); border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; }
 .team-card__img { aspect-ratio: 16/10; }
-.team-card__body { padding: 18px 20px 20px; }
-.team-card h3 { font-size: 22px; text-transform: uppercase; overflow-wrap: anywhere; }
-.team-card .tag { margin-top: 9px; }
-.team-card p { margin-top: 9px; font-size: 14.5px; color: var(--ink-soft); }
+.team-card__body { padding: 20px 22px 24px; }
+.team-card h3 { font-size: 22px; text-transform: uppercase; margin-bottom: 10px; overflow-wrap: anywhere; }
 .team-gruppe + .team-gruppe { margin-top: 44px; }
 .team-gruppe .group-title { line-height: 1.55; }
 .filter { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 34px; }
@@ -586,15 +592,12 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px soli
 
 /* ===== Feinschliff ==================================================*/
 .kicker + h2 { margin-top: 12px; }
+.team-card dd { color: var(--ink-soft); }
+.team-card .dept__link { margin-top: 12px; display: inline-flex; }
 .team-card[hidden], .team-gruppe[hidden] { display: none; }
 .intro { max-width: 520px; }
 .intro .eyebrow-link { margin-top: 16px; }
 @media (max-width: 700px) {
-  .team-grid { grid-template-columns: 1fr 1fr; gap: 12px; }
-  .team-card__body { padding: 13px 14px 15px; }
-  .team-card h3 { font-size: 17px; }
-  .team-card p { font-size: 13px; overflow-wrap: anywhere; }
-  .team-card .tag { font-size: 10px; padding: 3px 7px; }
   .filter { flex-wrap: nowrap; overflow-x: auto; margin-inline: calc(var(--gut) * -1); padding-inline: var(--gut); scrollbar-width: none; }
   .filter button { flex: none; }
 }
