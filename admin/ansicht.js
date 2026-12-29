@@ -8,6 +8,8 @@ import { exportJson, importJson, settings, wireEinstellungen } from './einstellu
 import { wireZugaenge, zugaenge } from './zugaenge.js';
 import { meineRechte, wireMeineRechte } from './meine-rechte.js';
 import { INTERN, internView, wireIntern } from './intern.js';
+import { diagramme } from './diagramme.js';
+import { symbol } from './symbole.js';
 import { kalender, kalenderEintraege, wireKalender } from './kalender.js';
 
 /* Menü in Gruppen: [Überschrift, [Ansicht, Beschriftung]...] */
@@ -62,7 +64,7 @@ function menue(offen) {
 let gezeigt = null; // zuletzt im Menü markierte Ansicht
 export function nav() {
   const open = app.anfragen.filter((s) => s.status === 'neu').length;
-  const knopf = ([k, l]) => `<button data-v="${k}" class="${app.view === k ? 'active' : ''}"${app.view === k ? ' aria-current="page"' : ''}>${l}${k === 'anfragen' && open ? `<span class="count">${open}</span>` : ''}</button>`;
+  const knopf = ([k, l]) => `<button data-v="${k}" class="${app.view === k ? 'active' : ''}"${app.view === k ? ' aria-current="page"' : ''}>${symbol(k)}${l}${k === 'anfragen' && open ? `<span class="count">${open}</span>` : ''}</button>`;
   const vorher = el('nav').scrollTop;
   el('nav').innerHTML = NAV.map(([titel, ...punkte]) => `<div class="side__gruppe">${titel ? `<span>${titel}</span>` : ''}${punkte.filter(([k]) => k !== 'zugaenge' || isAdminRole()).map(knopf).join('')}</div>`).join('');
   el('nav').scrollTop = vorher;
@@ -80,14 +82,15 @@ function dashboard() {
   const aufgaben = (app.internRows.tasks || []).filter((t) => t.status !== 'erledigt').length;
   const naechste = kalenderEintraege().filter((x) => String(x.date) >= heute()).sort((a, b) => String(a.date).localeCompare(String(b.date))).slice(0, 5);
   const vorname = String((app.myProfile && app.myProfile.name) || '').trim().split(/\s+/)[0];
-  const kachel = (ziel, zahl, text, cls) => `<button class="tile${cls || ''}" data-go="${ziel}"><b>${zahl}</b><span>${text}</span></button>`;
+  const kachel = (ziel, sym, zahl, text, cls) => `<button class="tile${cls || ''}" data-go="${ziel}">${symbol(sym)}<b>${zahl}</b><span>${text}</span></button>`;
   const schnell = [['news', 'News schreiben'], ['events', 'Termin eintragen'], ['teams', 'Kader und Spielplan pflegen']].filter(([k]) => sectionEditable(k)).concat([['kalender', 'Kalender öffnen']]);
   return `<div class="head"><div><h1>Hallo${vorname ? ' ' + esc(vorname) : ''}</h1><p>${open.length ? (open.length === 1 ? 'Eine Anfrage wartet' : open.length + ' Anfragen warten') + ' auf eine Antwort.' : 'Alle Anfragen sind bearbeitet.'}</p></div></div>
   <div class="tiles">
-    ${kachel('anfragen', open.length, open.length === 1 ? 'Offene Anfrage' : 'Offene Anfragen', open.length ? ' brand' : '')}
-    ${kachel('anfragen', antraege, antraege === 1 ? 'davon Mitgliedsantrag' : 'davon Mitgliedsanträge')}
-    ${kachel('aufgaben', aufgaben, aufgaben === 1 ? 'Offene Aufgabe' : 'Offene Aufgaben')}
+    ${kachel('anfragen', 'anfragen', open.length, open.length === 1 ? 'Offene Anfrage' : 'Offene Anfragen', open.length ? ' brand' : '')}
+    ${kachel('anfragen', 'mitglieder', antraege, antraege === 1 ? 'davon Mitgliedsantrag' : 'davon Mitgliedsanträge')}
+    ${kachel('aufgaben', 'aufgaben', aufgaben, aufgaben === 1 ? 'Offene Aufgabe' : 'Offene Aufgaben')}
   </div>
+  ${diagramme()}
   <h2 class="zwischen">Neueste Anfragen</h2>
   <div class="card">${open.length ? table(
     ['Eingang', 'Anliegen', 'Person', ''],
@@ -97,7 +100,7 @@ function dashboard() {
     <section><h2 class="zwischen">Demnächst</h2><div class="card">${naechste.length
     ? `<ul class="liste">${naechste.map((x) => `<li><b>${dt(x.date)}</b><span>${esc(x.title)}<small>${esc([x.time, x.extra].filter(Boolean).join(' · '))}</small></span><span class="cev cev--${x.art.toLowerCase()}">${x.art}</span></li>`).join('')}</ul>`
     : '<div class="empty">Keine Termine, Spiele oder Fristen eingetragen.</div>'}</div></section>
-    <section><h2 class="zwischen">Schnell erledigen</h2><div class="schnell">${schnell.map(([k, t]) => `<button class="btn ghost" data-go="${k}">${t}</button>`).join('')}</div></section>
+    <section><h2 class="zwischen">Schnell erledigen</h2><div class="schnell">${schnell.map(([k, t]) => `<button class="btn ghost" data-go="${k}">${symbol(k)}${t}</button>`).join('')}</div></section>
   </div>`;
 }
 
