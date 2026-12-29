@@ -170,12 +170,6 @@
           <a class="btn" href="#/mitglied-werden" style="--bg:#fff;--fg:var(--ink);border-color:#fff">Mitglied werden <span class="arr">→</span></a>
           <a class="btn btn--ghost" href="#/abteilungen">Abteilungen ansehen</a>
         </div>
-        <div class="hero__strip">
-          <div><b>${esc(st.founded)}</b><span>Gegründet</span></div>
-          <div><b>${esc(st.members)}</b><span>Mitglieder</span></div>
-          <div><b>${C.depts.length}</b><span>Abteilungen</span></div>
-          <div><b>${C.teams.length}</b><span>Mannschaften</span></div>
-        </div>
       </div>
     </section>
 
@@ -193,9 +187,17 @@
             <a class="eyebrow-link" href="#/verein">Mehr über den Verein <span class="arr">→</span></a></div>
         </div>
       </div>
+      <div class="stats">
+        <div class="wrap stats__grid">
+          <div class="stat"><b>${esc(st.founded)}</b><span>Gegründet in Dortmund</span></div>
+          <div class="stat"><b>${esc(st.members)}</b><span>Aktive Mitglieder</span></div>
+          <div class="stat"><b>${C.teams.length}</b><span>Mannschaften</span></div>
+          <div class="stat"><b>${C.depts.length}</b><span>Sport-Abteilungen</span></div>
+        </div>
+      </div>
     </section>
 
-    <section class="section section--anschluss">
+    <section class="section" style="padding-top:clamp(48px,6vw,90px)">
       <div class="wrap">
         <div class="section-head">
           <div><span class="kicker">Unsere Abteilungen</span><h2 class="section-title">Such dir<br />deinen Sport</h2></div>
@@ -411,19 +413,15 @@
       <div class="team-grid">${teams.map(teamCard).join('')}</div></div></section>` : ''}`;
   }
 
-  /* Großes Kürzel statt eines Platzhalterfotos: "C1-Junioren" -> C1, "1. Mannschaft" -> 1. */
-  const kuerzel = (name) => (/^([A-G]\d?)-/.exec(name) || /^(\d+\.)/.exec(name) || [0, String(name).slice(0, 2)])[1];
   const klasse = (t) => t.ageClass || t.group || t.dept || '';
-  const teamCard = (t) => `
+  const teamCard = (t, i) => `
     <a class="team-card" href="#/mannschaft/${esc(t.slug || t.id)}" data-klasse="${esc(klasse(t))}">
-      ${t.image ? photo(t.image, 'fussball', 0, 'team-card__img', 800, 500) : `<span class="team-card__nr${t.group === 'Senioren' ? ' team-card__nr--sen' : ''}" aria-hidden="true">${esc(kuerzel(t.name))}</span>`}
+      ${photo(t.image, 'rotate', i || 0, 'team-card__img', 800, 500)}
       <div class="team-card__body">
         <h3>${esc(t.name)}</h3>
         ${t.league ? `<span class="tag">${esc(t.league)}</span>` : ''}
-        <p>${t.coaches ? esc(String(t.coaches).replace(/ \(Trainer(in)?\)/g, '')) : 'Trainer wird ergänzt'}</p>
-        <p>Training ${esc(zeiten(t.times))}</p>
+        ${t.coaches ? `<p>${esc(String(t.coaches).replace(/ \(Trainer(in)?\)/g, ''))}</p>` : ''}
       </div>
-      <span class="arr" aria-hidden="true">→</span>
     </a>`;
 
   function mannschaft(slug) {
@@ -477,7 +475,7 @@
     const klassen = [...new Set(C.teams.slice().sort((a, b) => (a.order || 0) - (b.order || 0)).map(klasse))].filter(Boolean);
     return pageHead('Mannschaften', 'Unsere Teams', 'Alle Mannschaften der ÖSG Viktoria 08, von den G-Junioren bis zu den Altherren.') + `
     <section class="section"><div class="wrap">
-      <div class="filter" id="teamFilter" role="group" aria-label="Nach Altersklasse filtern">${['Alle'].concat(klassen).map((k, i) => `<button type="button" data-k="${i ? esc(k) : ''}" aria-pressed="${!i}">${esc(k)}</button>`).join('')}</div>
+      <div class="filter" id="teamFilter" role="group" aria-label="Nach Altersklasse filtern">${['Alle'].concat(klassen).map((k, i) => `<button type="button" data-k="${i ? esc(k) : ''}" aria-pressed="${!i}"${/-Jugend$/.test(k) ? ` aria-label="${esc(k)}"` : ''}>${esc(k.replace(/-Jugend$/, ''))}</button>`).join('')}</div>
       ${groups.map((g) => `<div class="team-gruppe"><h2 class="group-title">${esc(g)}</h2><div class="team-grid">${C.teams.filter((t) => (t.group || t.dept) === g).sort((a, b) => (a.order || 0) - (b.order || 0)).map(teamCard).join('')}</div></div>`).join('')}
     </div></section>`;
   }
@@ -708,7 +706,7 @@
     document.title = (seg[0] && h1 ? h1.textContent.trim() + ' | ' : '') + C.settings.legalName + ' Dortmund';
     // Nur beim Seitenwechsel nach oben springen und den Fokus setzen, nicht beim Nachladen der Inhalte
     if (gezeigt !== null && gezeigt !== raw) {
-      window.scrollTo(0, 0);
+      window.scrollTo({ top: 0, behavior: 'instant' });
       if (h1) { h1.tabIndex = -1; h1.focus({ preventScroll: true }); }
     }
     gezeigt = raw;
@@ -719,6 +717,11 @@
   }
 
   let teamKlasse = ''; // bleibt beim Nachladen der Inhalte und beim Zurückgehen erhalten
+  /* Über das Menü aufgerufen, zeigt die Seite wieder alle Mannschaften */
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest('a[href="#/mannschaften"]');
+    if (a && a.closest('header, footer, .mobile-menu')) teamKlasse = '';
+  });
   function wireTeamFilter() {
     const f = document.getElementById('teamFilter');
     if (!f) return;

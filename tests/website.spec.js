@@ -195,12 +195,27 @@ test('Mannschaften: Filter nach Altersklasse', async ({ page }) => {
   await page.goto('index.html#/mannschaften');
   const sichtbar = page.locator('.team-card:visible');
   await expect(sichtbar).toHaveCount(20);
-  await page.click('#teamFilter >> text=C-Jugend');
+  await page.click('#teamFilter [data-k="C-Jugend"]');
   await expect(sichtbar).toHaveCount(2);
   await expect(page.locator('.team-gruppe:visible')).toHaveCount(1);
-  await expect(page.locator('#teamFilter [aria-pressed=true]')).toHaveText('C-Jugend');
+  await expect(page.locator('#teamFilter [aria-pressed=true]')).toHaveText('C');
   await page.locator('.team-card:visible').first().click(); await expect(page.locator('h1')).toHaveText('C1-Junioren');
   await page.goBack(); await expect(sichtbar).toHaveCount(2);
+  await page.goto('index.html#/news'); await page.click('header nav a[href="#/mannschaften"]'); await expect(sichtbar).toHaveCount(20);
+  await page.click('#teamFilter [data-k="C-Jugend"]');
   await page.click('#teamFilter >> text=Alle');
   await expect(sichtbar).toHaveCount(20);
+});
+test('Seitenwechsel springt sofort nach oben', async ({ page }) => {
+  await start(page, { inhalt: null });
+  await page.goto('index.html#/mannschaften'); await page.evaluate(() => scrollTo({ top: 2000, behavior: 'instant' }));
+  await page.evaluate(() => { location.hash = '#/news'; });
+  await expect(page.locator('h1')).toHaveText('News');
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+});
+test('Mannschaftskarte zeigt das hochgeladene Teamfoto', async ({ page }) => {
+  const { inhalt } = require('./helfer.js');
+  await start(page, { inhalt: inhalt({ teams: [{ id: 't1', slug: 'x', name: 'C1-Junioren', ageClass: 'C-Jugend', image: 'logo.png' }] }) });
+  await page.goto('index.html#/mannschaften');
+  await expect(page.locator('.team-card img')).toHaveAttribute('src', 'logo.png');
 });
