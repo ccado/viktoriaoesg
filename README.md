@@ -19,6 +19,16 @@ Supabase, der Browser spricht direkt mit der Datenbank. Die Rechte regelt die Da
 | `vendor/` | Supabase-Bibliothek, selbst ausgeliefert, nur für den Admin-Bereich |
 | `fonts/` | Schriften, selbst ausgeliefert |
 
+## Rechte
+| Rechtestufe | Darf |
+|---|---|
+| Admin | Alles, vergibt Zugänge, sieht als Einziger Bankdaten |
+| Redaktion | Inhalte, Anfragen und Mitglieder der ausgewählten Bereiche pflegen |
+| Nur lesen | Dasselbe ansehen, nichts ändern |
+
+Bereiche werden je Zugang ausgewählt, „Alle Bereiche“ ist ein eigenes Häkchen. Ohne Auswahl sieht ein Zugang
+keine Anfragen und Mitglieder. Bankdaten liegen getrennt in der Tabelle `bankdaten`.
+
 ## Zwei-Faktor-Anmeldung
 Jeder schaltet sie selbst unter „Meine Rechte“ ein, am besten mit zwei Geräten. Wirksam ist sie erst,
 wenn `supabase-regeln.sql` eingespielt ist, dann prüft auch die Datenbank den Code.

@@ -2,7 +2,7 @@
 import { DB, app } from './zustand.js';
 import { closeModal, dt, el, esc, openModal, table, toast } from './basis.js';
 import { uploadRow, wireUploads } from './felder.js';
-import { canEdit, isAdminRole, myScope, unscoped } from './rechte.js';
+import { BANKFELDER, canEdit, isAdminRole, myScope, unscoped } from './rechte.js';
 import { render } from './ansicht.js';
 
 let internDept = '';
@@ -134,6 +134,8 @@ function internEdit(key, row) {
   const cfg = INTERN[key];
   const isNew = !row;
   const x = row || {};
+  const bank = cfg.table === 'members' && isAdminRole() && DB.features.bankdaten;
+  let bankAlt = null; // null: nicht geladen, dann auch nicht speichern
   const f = (fd) => cfg.fields.map((fl) => {
     const v = x[fl.k] == null ? '' : x[fl.k];
     if (fl.t === 'area') return `<div class="field"><label>${fl.l}</label><textarea name="${fl.k}" style="min-height:90px">${esc(v)}</textarea></div>`;
@@ -147,10 +149,18 @@ function internEdit(key, row) {
         ${darfAbteilungsweit(internDept) ? `<option value=""${!(x.team || (internTeam !== '__alle' ? internTeam : '')) ? ' selected' : ''}>Abteilung allgemein</option>` : ''}
         ${meineTeams(internDept).map((t) => { const sel = (x.team || (internTeam !== '__alle' ? internTeam : '')) === t; return `<option value="${esc(t)}"${sel ? ' selected' : ''}>${esc(teamName(t))}</option>`; }).join('')}
       </select></div>
+      ${bank ? '<div id="bankFelder"><p class="t-sub">Bankdaten werden geladen...</p></div>' : ''}
       <p class="t-sub">Abteilung: <b>${esc(deptName(internDept))}</b>. Diese Daten liegen nur im Admin-Bereich, Dateien in einem privaten Speicher mit zeitlich begrenzten Links.</p></form>`,
     '<button class="btn ghost" type="button" id="mCancel">Abbrechen</button><button class="btn" type="button" id="mSave">Speichern</button>');
   el('mCancel').addEventListener('click', closeModal);
   wireUploads('internForm', 'intern/' + cfg.table);
+  if (bank) (isNew ? Promise.resolve({}) : DB.bankdaten('member_id', x.id)).then((b) => {
+    const box = el('bankFelder');
+    if (!box) return;
+    bankAlt = b;
+    box.innerHTML = b ? `<h4 class="group-title" style="margin:10px 0">Bankdaten, nur für Admins sichtbar</h4><div class="grid2">${BANKFELDER.map((k) =>
+      `<div class="field"><label>${k}<input name="bank:${k}" value="${esc(b[k] || '')}" autocomplete="off" /></label></div>`).join('')}</div>` : '<p class="t-sub">Bankdaten konnten nicht geladen werden.</p>';
+  });
   el('mSave').addEventListener('click', async () => {
     const fd = new FormData(el('internForm'));
     const gewaehlt = String(fd.get('__team') || '');
@@ -163,8 +173,14 @@ function internEdit(key, row) {
       ? await DB.addRow(cfg.table, patch)
       : await DB.updateRow(cfg.table, x.id, patch);
     if (!res.ok) { toast('Fehler: ' + res.error); return; }
+    let bankOk = { ok: true };
+    if (bankAlt) {
+      const neu = Object.assign({}, bankAlt);
+      BANKFELDER.forEach((k) => { const v = String(fd.get('bank:' + k) || '').trim(); if (v) neu[k] = v; else delete neu[k]; });
+      if (BANKFELDER.some((k) => (neu[k] || '') !== (bankAlt[k] || ''))) bankOk = await DB.setBankdaten(isNew ? res.id : x.id, neu);
+    }
     app.internRows[cfg.table] = (await DB.rows(cfg.table, cfg.order)) || app.internRows[cfg.table];
-    closeModal(); render(); toast('Gespeichert');
+    closeModal(); render(); toast(bankOk.ok ? 'Gespeichert' : 'Mitglied gespeichert, die Bankdaten aber nicht: ' + bankOk.error);
   });
 }
 

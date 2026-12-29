@@ -492,3 +492,39 @@ test('Datei des Admin-Bereichs fehlt: Hinweis statt leerer Seite', async ({ page
   await page.goto('admin.html');
   await expect(page.locator('body')).toContainText('neu laden');
 });
+test('Bankdaten: Admin sieht sie getrennt, Redaktion nicht', async ({ page, context }) => {
+  const db = { submissions: [antrag({ payload: { Vorname: 'Neu', IBAN: 'DE-ALT' } })], bankdaten: [{ id: 'b1', submission_id: 's1', daten: { IBAN: 'DE-GETRENNT' } }] };
+  await start(page, { angemeldet: true, db });
+  await offen(page, '#anfragen'); await page.click('[data-sub]');
+  await expect(page.locator('[data-bank]')).toContainText('DE-GETRENNT');
+  await expect(page.locator('#modal')).not.toContainText('DE-ALT');
+  const zwei = await context.newPage();
+  const s = await start(zwei, { angemeldet: true, profil: { role: 'redaktion', alle_bereiche: true }, db });
+  await offen(zwei, '#anfragen'); await zwei.click('[data-sub]');
+  await expect(zwei.locator('[data-bank]')).toHaveText('Sehen nur Admins.');
+  await expect(zwei.locator('#modal')).not.toContainText('DE-');
+  expect(s.anfragen.filter((a) => a.pfad.endsWith('/bankdaten') && a.suche.includes('daten'))).toEqual([]);
+});
+test('Mitglied bearbeiten: Bankdaten werden nur bei Änderung gespeichert', async ({ page }) => {
+  const s = await start(page, { angemeldet: true, db: { members: [{ id: 'm1', dept: 'fussball', first_name: 'A', last_name: 'B', status: 'aktiv' }], bankdaten: [{ id: 'b1', member_id: 'm1', daten: { IBAN: 'DE1' } }] } });
+  await offen(page, '#mitglieder');
+  await page.click('[data-iedit]');
+  await expect(page.locator('[name="bank:IBAN"]')).toHaveValue('DE1');
+  await page.click('#mSave'); await expect(page.locator('#modal')).toBeHidden();
+  expect(s.schreiben('bankdaten')).toEqual([]);
+  await page.click('[data-iedit]'); await expect(page.locator('[name="bank:IBAN"]')).toHaveValue('DE1');
+  await page.fill('[name="bank:IBAN"]', 'DE2'); await page.click('#mSave');
+  await expect(page.locator('#modal')).toBeHidden();
+  expect(s.schreiben('bankdaten')[0].daten).toMatchObject({ member_id: 'm1', daten: { IBAN: 'DE2' } });
+});
+test('Zugang ohne Bereich: Warnung vor dem Speichern, Auswahl „Alle Bereiche“ wird gespeichert', async ({ page }) => {
+  const s = await start(page, { angemeldet: true, db: { profiles: [profil(), profil({ id: 'zwei', email: 'zwei@test.invalid', role: 'redaktion' })] } });
+  await offen(page, '#zugaenge');
+  await expect(page.locator('#content')).toContainText('noch kein Bereich');
+  await page.click('[data-editp="zwei"]');
+  page.once('dialog', (d) => d.dismiss()); await page.click('#mSave');
+  expect(s.schreiben('profiles')).toEqual([]);
+  await page.check('[name=alle_bereiche]'); await page.click('#mSave');
+  await expect(page.locator('#modal')).toBeHidden();
+  expect(s.schreiben('profiles')[0].daten.alle_bereiche).toBe(true);
+});

@@ -28,8 +28,8 @@
     /* Prüft, welche Schema-Erweiterungen in der Datenbank vorhanden sind */
     async detect() {
       const da = async (tabelle, spalten) => !(await client.from(tabelle).select(spalten).limit(1)).error;
-      const [scope, requests, intern, antworten] = await Promise.all([da('profiles', 'id,scope_depts'), da('rights_requests', 'id'), da('members', 'id'), da('antworten', 'id')]);
-      DB.features = { scope, requests, intern, antworten };
+      const [scope, requests, intern, antworten, alle, bankdaten] = await Promise.all([da('profiles', 'id,scope_depts'), da('rights_requests', 'id'), da('members', 'id'), da('antworten', 'id'), da('profiles', 'id,alle_bereiche'), da('bankdaten', 'id')]);
+      DB.features = { scope, requests, intern, antworten, alle, bankdaten };
       return DB.features;
     },
 
@@ -153,6 +153,7 @@
         row.scope_depts = inv.scope_depts || [];
         row.scope_teams = inv.scope_teams || [];
       }
+      if (DB.features.alle) row.alle_bereiche = !!inv.alle_bereiche;
       const { error } = await client.from('invites').upsert(row, { onConflict: 'email' });
       return error ? { ok: false, error: error.message } : { ok: true };
     },
@@ -234,6 +235,17 @@
       if (error) return { ok: false, error: error.message };
       await client.auth.refreshSession(); // Supabase stuft die Sitzung dabei zurück, wenn es das benutzte Gerät war
       return { ok: true };
+    },
+
+    /* ----- Bankdaten, nur für Admins lesbar ----- */
+    /* spalte: submission_id oder member_id. null: nicht ladbar, {}: keine hinterlegt */
+    async bankdaten(spalte, id) {
+      const { data, error } = await client.from('bankdaten').select('daten').eq(spalte, id).maybeSingle();
+      return error ? null : (data ? data.daten : {});
+    },
+    async setBankdaten(memberId, daten) {
+      const { error } = await client.from('bankdaten').upsert({ member_id: memberId, daten }, { onConflict: 'member_id' });
+      return error ? { ok: false, error: error.message } : { ok: true };
     },
 
     /* ----- Interne Tabellen (Mitglieder, Dokumente, Aufgaben) ----- */

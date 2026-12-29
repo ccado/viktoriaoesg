@@ -2,7 +2,7 @@
    Alles außerhalb des Testservers wird hier beantwortet oder abgebrochen. */
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'access-control-expose-headers': '*' };
 const ICH = { id: '11111111-1111-4111-8111-111111111111', email: 'admin@test.invalid', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' };
-const profil = (x) => Object.assign({ id: ICH.id, email: ICH.email, name: 'Test Admin', role: 'admin', approved: true, scope_depts: [], scope_teams: [] }, x);
+const profil = (x) => Object.assign({ id: ICH.id, email: ICH.email, name: 'Test Admin', role: 'admin', approved: true, scope_depts: [], scope_teams: [], alle_bereiche: false }, x);
 const inhalt = (x) => Object.assign({
   settings: { clubName: 'ÖSG Test', email: 'verein@test.invalid' }, pages: {},
   news: [{ id: 'n1', slug: 'echt', title: 'Echter Beitrag', category: 'Boxen', date: '2026-01-01', excerpt: '', body: 'Text' }],
@@ -14,7 +14,7 @@ const inhalt = (x) => Object.assign({
 async function start(page, opt = {}) {
   const db = {
     site_content: [{ id: 1, data: opt.inhalt === undefined ? inhalt() : opt.inhalt, updated_at: '2026-01-01T00:00:00+00:00' }],
-    submissions: [], antworten: [], members: [], internal_docs: [], tasks: [], invites: [], rights_requests: [], profiles: [profil(opt.profil)],
+    submissions: [], antworten: [], bankdaten: [], members: [], internal_docs: [], tasks: [], invites: [], rights_requests: [], profiles: [profil(opt.profil)],
     ...opt.db
   };
   const s = { db, anfragen: [], extern: new Set(), fehler: [], opt, faktoren: opt.faktoren || [] };

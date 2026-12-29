@@ -1,7 +1,7 @@
 /* Anfragen: Liste, Archiv, Status und Antworten */
 import { DB, app } from './zustand.js';
 import { closeModal, dtt, el, esc, heute, openModal, statusPille, table, toast } from './basis.js';
-import { canEdit } from './rechte.js';
+import { BANKFELDER, isAdminRole, canEdit } from './rechte.js';
 import { render } from './ansicht.js';
 
 const istAntrag = (s) => s.type === 'Mitgliedsantrag';
@@ -68,18 +68,23 @@ export function showSub(id) {
   const row = (l, v) => v ? `<div><dt>${esc(l)}</dt><dd>${esc(v)}</dd></div>` : '';
   const pay = s.payload && typeof s.payload === 'object' ? s.payload : null;
   const antragsZeilen = pay
-    ? Object.keys(pay).filter((k) => String(pay[k] || '') !== '').map((k) => row(k, pay[k])).join('')
+    ? Object.keys(pay).filter((k) => String(pay[k] || '') !== '' && BANKFELDER.indexOf(k) < 0).map((k) => row(k, pay[k])).join('')
     : '';
   openModal((s.type === 'Mitgliedsantrag' ? 'Mitgliedsantrag · ' : 'Anfrage · ') + s.name, `<div class="detail">
     ${row('Eingang', dtt(s.createdAt))}${row('Anliegen', s.type)}${row('Abteilung', s.dept)}${row('Mannschaft', s.team)}
     ${row('Name', s.name)}${row('Geburtsdatum', s.birth)}${row('E-Mail', s.email)}${row('Telefon', s.phone)}
     ${row('Nachricht', s.message)}${row('Status', s.status)}</div>
     ${antragsZeilen ? `<h4 class="group-title" style="margin:20px 0 10px">Antragsdaten</h4><div class="detail">${antragsZeilen}</div>` : ''}
+    ${istAntrag(s) ? `<h4 class="group-title" style="margin:20px 0 10px">Bankdaten</h4><div class="detail" data-bank="${esc(id)}">${isAdminRole() ? 'Wird geladen...' : 'Sehen nur Admins.'}</div>` : ''}
     ${s.member_id ? '<p class="t-sub" style="margin-top:12px">Bereits in die Mitgliederverwaltung übernommen.</p>' : ''}<div data-verlauf="${esc(id)}"></div>`,
     `<button class="btn ghost" type="button" id="mMail">E-Mail schreiben</button>
      ${statusKnoepfe(s)}
-     ${canEdit() && istAntrag(s) && s.status !== 'abgelehnt' && !s.member_id && DB.features.intern ? '<button class="btn" type="button" id="mTake">Als Mitglied übernehmen</button>' : ''}`);
+     ${canEdit() && istAntrag(s) && s.status !== 'abgelehnt' && !s.member_id && DB.features.intern && DB.features.bankdaten ? '<button class="btn" type="button" id="mTake">Als Mitglied übernehmen</button>' : ''}`);
   wireStatus(el('modal'));
+  if (istAntrag(s) && isAdminRole()) DB.bankdaten('submission_id', id).then((b) => {
+    const box = el('modal').querySelector('[data-bank="' + CSS.escape(id) + '"]');
+    if (box) box.innerHTML = b ? BANKFELDER.map((k) => row(k, b[k])).join('') || 'Keine hinterlegt.' : 'Konnten nicht geladen werden.';
+  });
   if (DB.features.antworten) DB.listAntworten(id).then((liste) => {
     const box = el('modal').querySelector('[data-verlauf="' + CSS.escape(id) + '"]');
     if (box && liste.length) box.innerHTML = '<h4 class="group-title" style="margin:20px 0 10px">Bisherige Antworten</h4>' + liste.map((x) =>
@@ -103,7 +108,7 @@ export function showSub(id) {
       address: [p['Straße'], p['PLZ und Ort']].filter(Boolean).join(', ') || null,
       status: 'aktiv',
       member_since: datum(p['Beginn']) || heute(),
-      fee_note: [p['Kontoinhaber'] ? 'Kontoinhaber: ' + p['Kontoinhaber'] : '', p['IBAN'] ? 'IBAN: ' + p['IBAN'] : '', p['SEPA-Mandat'] ? 'SEPA: ' + p['SEPA-Mandat'] : ''].filter(Boolean).join(' · ') || null,
+      // Bankdaten hängt die Datenbank selbst an das Mitglied
       notes: [p['Erziehungsberechtigte(r)'] ? 'EB: ' + p['Erziehungsberechtigte(r)'] + (p['Telefon EB'] ? ', ' + p['Telefon EB'] : '') : '',
               p['Fotoeinwilligung'] ? 'Fotoeinwilligung: ' + p['Fotoeinwilligung'] : '',
               s.message || ''].filter(Boolean).join('\n') || null
