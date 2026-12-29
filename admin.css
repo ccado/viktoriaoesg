@@ -93,6 +93,7 @@ a{color:var(--a-accent)}a:hover{color:var(--a-brand)}
 .tipp div{display:flex;align-items:center;padding:2px 0}
 .tipp em{font-style:normal;font-weight:600;margin-left:auto;padding-left:18px}
 .saeulen li:hover .tipp,.saeulen li:focus-visible .tipp{display:block}
+.saeulen:has(li:hover) li:not(:hover) .tipp{display:none}
 .saeulen li:first-child .tipp{left:0;transform:none}.saeulen li:last-child .tipp{left:auto;right:0;transform:none}
 .balken{list-style:none;padding:0;margin-top:16px;display:grid;gap:13px}
 .balken span{display:block;font-size:13.5px;color:var(--a-ink-soft);margin-bottom:4px;overflow-wrap:anywhere}

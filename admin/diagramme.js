@@ -19,7 +19,7 @@ function monate() {
 
 function verlauf() {
   const m = monate(), max = Math.max(1, ...m.map((x) => x.summe));
-  const saeule = (x) => `<li tabindex="0" aria-label="${esc(x.lang)}: ${x.summe} Anfragen, ${REIHEN.map(([n], i) => x.teile[i] + ' ' + n).join(', ')}">
+  const saeule = (x) => `<li tabindex="0" aria-label="${esc(x.lang)}: ${x.summe} ${x.summe === 1 ? 'Anfrage' : 'Anfragen'}, ${REIHEN.map(([n], i) => x.teile[i] + ' ' + n).join(', ')}">
       <div class="plot"><b>${x.summe || ''}</b><div class="saeule" style="height:calc((100% - 24px) * ${(x.summe / max).toFixed(3)})">${REIHEN.map(([, k], i) => (x.teile[i] ? `<i class="reihe-${k}" style="flex:${x.teile[i]}"></i>` : '')).join('')}</div></div>
       <span>${esc(x.kurz)}</span>
       <div class="tipp" aria-hidden="true"><strong>${esc(x.lang)}</strong>${REIHEN.map(([n, k], i) => `<div><i class="reihe-${k}"></i>${n}<em>${x.teile[i]}</em></div>`).join('')}</div>
@@ -30,7 +30,7 @@ function verlauf() {
 }
 
 function abteilungen() {
-  const zahl = {};
+  const zahl = Object.create(null); // Namen kommen von außen, auch "constructor" ist nur ein Name
   app.anfragen.forEach((s) => { const n = s.dept || 'Ohne Abteilung'; zahl[n] = (zahl[n] || 0) + 1; });
   const liste = Object.entries(zahl).sort((a, b) => b[1] - a[1]);
   const oben = liste.slice(0, 5), rest = liste.slice(5).reduce((n, x) => n + x[1], 0);
@@ -42,7 +42,7 @@ function abteilungen() {
 
 function stand() {
   const alle = app.anfragen.length, fertig = app.anfragen.filter((s) => s.status !== 'neu').length;
-  const prozent = Math.round(fertig / alle * 100), u = 2 * Math.PI * 42;
+  const prozent = fertig === 0 || fertig === alle ? fertig / alle * 100 : Math.min(99, Math.max(1, Math.round(fertig / alle * 100))), u = 2 * Math.PI * 42;
   return `<section class="card diagramm stand"><h2>Bearbeitet</h2>
     <div class="ring"><svg viewBox="0 0 100 100" role="img" aria-label="${fertig} von ${alle} Anfragen bearbeitet">
       <circle cx="50" cy="50" r="42"/>${fertig ? `<circle cx="50" cy="50" r="42" class="voll" stroke-dasharray="${(u * fertig / alle).toFixed(1)} ${u.toFixed(1)}" transform="rotate(-90 50 50)"/>` : ''}</svg>
