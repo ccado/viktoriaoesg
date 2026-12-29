@@ -59,6 +59,7 @@ function menue(offen) {
   el('menue').textContent = offen ? 'Schließen' : 'Menü';
 }
 
+let gezeigt = null; // zuletzt im Menü markierte Ansicht
 export function nav() {
   const open = app.anfragen.filter((s) => s.status === 'neu').length;
   const knopf = ([k, l]) => `<button data-v="${k}" class="${app.view === k ? 'active' : ''}"${app.view === k ? ' aria-current="page"' : ''}>${l}${k === 'anfragen' && open ? `<span class="count">${open}</span>` : ''}</button>`;
@@ -66,7 +67,8 @@ export function nav() {
   el('nav').innerHTML = NAV.map(([titel, ...punkte]) => `<div class="side__gruppe">${titel ? `<span>${titel}</span>` : ''}${punkte.filter(([k]) => k !== 'zugaenge' || isAdminRole()).map(knopf).join('')}</div>`).join('');
   el('nav').scrollTop = vorher;
   const aktiv = el('nav').querySelector('.active');
-  if (aktiv) aktiv.scrollIntoView({ block: 'nearest' });
+  if (aktiv && gezeigt !== app.view) aktiv.scrollIntoView({ block: 'nearest' });
+  gezeigt = app.view;
   el('nav').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { app.view = b.dataset.v; location.hash = app.view; menue(false); render(); scrollTo(0, 0);
     if (el('menue').offsetParent) el('menue').focus();
   }));

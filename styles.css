@@ -374,7 +374,7 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; line-height: .98; le
 .page-head .lead { margin-top: 18px; max-width: 58ch; font-size: clamp(15.5px, 1.5vw, 18px); color: rgba(255,255,255,.78); }
 .section.alt { background: var(--paper-2); border-block: 1px solid var(--line); }
 .muted { color: var(--ink-faint); font-size: 14.5px; }
-.tag { display: inline-flex; align-items: center; font-family: var(--display); font-weight: 500; text-transform: uppercase; letter-spacing: .08em; font-size: 11.5px; padding: 4px 10px; border-radius: 999px; background: color-mix(in srgb, var(--brand) 12%, transparent); color: var(--brand); }
+.tag { display: inline-flex; align-items: center; font-family: var(--display); font-weight: 500; text-transform: uppercase; letter-spacing: .08em; font-size: 11.5px; padding: 4px 10px; border-radius: 999px; background: color-mix(in srgb, var(--brand) 12%, transparent); color: color-mix(in srgb, var(--brand) 82%, #000); }
 .group-title { font-family: var(--display); font-weight: 600; text-transform: uppercase; letter-spacing: .16em; font-size: 13px; color: var(--ink-faint); margin: 34px 0 16px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 .group-title:first-child { margin-top: 0; }
 
@@ -567,16 +567,9 @@ a:not(.btn):hover { color: var(--brand-2); }
 .mobile-menu .close { background: none; border: none; color: #fff; font-size: 30px; }
 
 /* ---------- Karte ---------- */
-.contact__map.karte { position: relative; height: 100%; background: var(--paper-2); }
-.contact__map.karte.tall { height: 440px; }
-.karte > a { position: absolute; inset: 0; display: block; }
-.karte img { width: 100%; height: 100%; object-fit: cover; }
-.karte__punkt { position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -34px 0 0 -13px; background: var(--red); border: 4px solid #fff; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); box-shadow: 0 3px 10px rgba(0,0,0,.4); }
-.karte__text { position: absolute; left: 16px; bottom: 16px; max-width: calc(100% - 32px); padding: 12px 18px; background: #fff; color: var(--red); border-radius: var(--radius); box-shadow: 0 6px 22px -8px rgba(0,0,0,.45); font-size: 14.5px; font-weight: 600; }
-.karte__text strong { display: block; color: var(--ink); font-size: 15.5px; }
-.karte > a:hover .karte__text { text-decoration: underline; }
-.karte figcaption { position: absolute; right: 0; top: 0; padding: 2px 8px; background: rgba(255,255,255,.88); font-size: 11.5px; border-radius: 0 0 0 var(--radius); }
-.karte figcaption a { color: #333; display: inline-block; line-height: 24px; }
+.contact__map { height: 100%; background: #e9e7e0; }
+.contact__map.tall { height: 440px; }
+.contact__map iframe { display: block; border: 0; width: 100%; height: 100%; min-height: 340px; }
 
 /* ---------- Bedienung und Barrierefreiheit ---------- */
 .page-head h1 { hyphens: auto; overflow-wrap: break-word; }
@@ -611,3 +604,8 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px soli
 html { scrollbar-color: var(--line-2) var(--paper); }
 .section--anschluss { padding-top: 0; }
 .panel__body > .muted { padding: 14px 0 8px; }
+@media (max-width: 360px) {
+  .team-card { gap: 12px; padding: 12px; }
+  .team-card__nr, .team-card__img { width: 54px; height: 54px; font-size: 25px; }
+  .team-card h3 { font-size: 18px; }
+}

@@ -87,16 +87,13 @@
     ? `<img class="crest-img ${cls || ''}" src="${esc(C.settings.logoUrl)}" alt="Wappen ${esc(C.settings.clubName)}" />`
     : crestText(cls);
 
-  /* Eigenes Kartenbild statt eingebetteter Karte: sofort sichtbar, und an Google geht erst etwas beim Anklicken.
-     Das Bild zeigt nur die Hallesche Straße 76, bei einer anderen Adresse erscheint allein der Text. */
+  /* Interaktive Karte, vom Verein so gewünscht. Lädt erst in der Nähe des sichtbaren Bereichs,
+     dabei geht die IP-Adresse der Besucher an Google. */
   const mapBox = (cls) => `
-    <figure class="contact__map karte ${cls || ''}">
-      <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(C.settings.groundAddress)}" target="_blank" rel="noopener">
-        ${/hallesche stra(ß|ss)e 76/i.test(C.settings.groundAddress) ? '<img src="karte.webp" width="1400" height="840" loading="lazy" decoding="async" alt="" /><span class="karte__punkt" aria-hidden="true"></span>' : ''}
-        <span class="karte__text"><strong>${esc(C.settings.groundAddress)}</strong>Route in Google Maps <span aria-hidden="true">→</span></span>
-      </a>
-      <figcaption><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap-Mitwirkende</a></figcaption>
-    </figure>`;
+    <div class="contact__map ${cls || ''}">
+      <iframe title="Karte: ${esc(C.settings.groundAddress)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen
+        src="https://maps.google.com/maps?q=${encodeURIComponent(C.settings.groundAddress)}&z=15&output=embed"></iframe>
+    </div>`;
 
   /* ---------- Shell ---------- */
   function shell() {
@@ -721,19 +718,22 @@
     wireAntrag();
   }
 
+  let teamKlasse = ''; // bleibt beim Nachladen der Inhalte und beim Zurückgehen erhalten
   function wireTeamFilter() {
     const f = document.getElementById('teamFilter');
     if (!f) return;
-    f.addEventListener('click', (e) => {
-      const b = e.target.closest('button');
-      if (!b) return;
+    const waehle = (b) => {
+      teamKlasse = b.dataset.k;
       f.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
       document.querySelectorAll('.team-gruppe').forEach((g) => {
         const karten = [...g.querySelectorAll('.team-card')];
         karten.forEach((k) => { k.hidden = !!b.dataset.k && k.dataset.klasse !== b.dataset.k; });
         g.hidden = karten.every((k) => k.hidden);
       });
-    });
+    };
+    f.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) waehle(b); });
+    const gemerkt = [...f.children].find((b) => b.dataset.k === teamKlasse);
+    if (teamKlasse && gemerkt) waehle(gemerkt);
   }
 
   const FEHLER = () => 'Das Senden hat leider nicht geklappt. Bitte prüfe deine Verbindung und versuche es noch einmal, oder schreib uns an ' + C.settings.email + '.';

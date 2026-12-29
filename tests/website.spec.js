@@ -18,7 +18,7 @@ async function kontakt(page) {
   await page.check('#anfrageForm [name=privacy]');
 }
 
-test('alle Seiten laden ohne Fehler, mit eigenem Titel und ohne Google', async ({ page }) => {
+test('alle Seiten laden ohne Fehler, mit eigenem Titel und ohne unerwartete Dienste', async ({ page }) => {
   const s = await start(page);
   const titel = new Set();
   const seiten = ['', '#/verein', '#/abteilungen', '#/abteilung/boxen', '#/mannschaften', '#/mannschaft/erste', '#/news', '#/news/echt', '#/termine', '#/faq', '#/dokumente', '#/kontakt', '#/mitglied-werden', '#/impressum', '#/datenschutz', '#/gibtsnicht'];
@@ -31,17 +31,15 @@ test('alle Seiten laden ohne Fehler, mit eigenem Titel und ohne Google', async (
   }
   expect(titel.size).toBeGreaterThanOrEqual(14);
   expect(s.fehler).toEqual([]);
-  expect([...s.extern].filter((h) => !/supabase\.co$|^images\.unsplash\.com$/.test(h))).toEqual([]);
+  expect([...s.extern].filter((h) => !/supabase\.co$|^images\.unsplash\.com$|^maps\.google\.com$/.test(h))).toEqual([]);
 });
-test('Karte ist sofort sichtbar, ohne Verbindung zu Google', async ({ page }) => {
+test('Interaktive Karte ist ohne Klick da, der Browser darf sie anzeigen', async ({ page }) => {
   const s = await start(page, { inhalt: null });
   await page.goto('index.html#/kontakt');
-  const bild = page.locator('.karte img');
-  await bild.scrollIntoViewIfNeeded();
-  await expect.poll(() => bild.evaluate((b) => b.naturalWidth)).toBeGreaterThan(0);
-  await expect(page.locator('.karte > a')).toHaveAttribute('href', /google\.com\/maps/);
-  await expect(page.locator('.karte figcaption')).toContainText('OpenStreetMap');
-  expect([...s.extern].filter((h) => /google/.test(h))).toEqual([]);
+  await page.locator('.contact__map').scrollIntoViewIfNeeded();
+  await expect(page.locator('.contact__map iframe')).toHaveAttribute('src', /maps\.google\.com.*Hallesche/);
+  await expect.poll(() => s.extern.has('maps.google.com')).toBe(true);
+  expect(s.fehler).toEqual([]);
 });
 test('Inhalte kommen aus der Datenbank, eingeschleuster Code wird nur angezeigt', async ({ page }) => {
   const boese = '<img src=x onerror="window.boese=1">';
@@ -201,6 +199,8 @@ test('Mannschaften: Filter nach Altersklasse', async ({ page }) => {
   await expect(sichtbar).toHaveCount(2);
   await expect(page.locator('.team-gruppe:visible')).toHaveCount(1);
   await expect(page.locator('#teamFilter [aria-pressed=true]')).toHaveText('C-Jugend');
+  await page.locator('.team-card:visible').first().click(); await expect(page.locator('h1')).toHaveText('C1-Junioren');
+  await page.goBack(); await expect(sichtbar).toHaveCount(2);
   await page.click('#teamFilter >> text=Alle');
   await expect(sichtbar).toHaveCount(20);
 });
