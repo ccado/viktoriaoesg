@@ -167,3 +167,18 @@ test('Einladungslink auf der Website führt in den Admin-Bereich', async ({ page
   await page.goto('index.html#access_token=x&refresh_token=r&token_type=bearer&type=invite');
   await expect(page).toHaveURL(/admin\.html/);
 });
+test('Computer: Startseite ist nicht breiter als der Bildschirm, Abschnitte beginnen auf einer Linie', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await start(page);
+  await page.goto('index.html');
+  await expect(page.locator('.section-title').first()).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1280);
+  expect(new Set(await page.locator('.hero h1, .section-title').evaluateAll((x) => x.filter((h) => h.getBoundingClientRect().left < 400).map((h) => Math.round(h.getBoundingClientRect().left)))).size).toBe(1);
+});
+test('Interner Hinweis zu Trainingszeiten steht nicht öffentlich', async ({ page }) => {
+  const { inhalt } = require('./helfer.js');
+  await start(page, { inhalt: inhalt({ depts: [{ id: 'd1', slug: 'tt', name: 'Tischtennis', order: 1, times: 'Trainingszeiten bitte im Admin-Bereich ergänzen' }] }) });
+  await page.goto('index.html#/abteilungen');
+  await expect(page.locator('#app')).toContainText('auf Anfrage');
+  await expect(page.locator('#app')).not.toContainText('Admin-Bereich');
+});

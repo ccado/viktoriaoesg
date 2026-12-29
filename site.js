@@ -160,6 +160,8 @@
       <span class="tag">${esc(e.category || '')}</span>
     </div>`;
 
+  /* Leere Angaben und interne Hinweise nicht öffentlich zeigen */
+  const zeiten = (t) => (!t || /im Admin-Bereich/i.test(t) ? 'auf Anfrage' : t);
   const sortedNews = () => C.news.slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
   const sortedDepts = () => C.depts.slice().sort((a, b) => (a.order || 0) - (b.order || 0));
   const upcoming = () => C.events.filter((e) => String(e.date || '') >= heute()).sort((a, b) => String(a.date).localeCompare(String(b.date)));
@@ -251,7 +253,7 @@
     </section>
 
     <section class="section">
-      <div class="wrap wrap--wide">
+      <div class="wrap">
         <div class="section-head">
           <div><span class="kicker">Spieltag & Kalender</span><h2 class="section-title">Vom Platz<br />und drumherum</h2></div>
           <a class="eyebrow-link" href="#/termine">Alle Termine <span class="arr">→</span></a>
@@ -265,7 +267,7 @@
     </section>
 
     <section class="section alt">
-      <div class="wrap wrap--wide">
+      <div class="wrap">
         <div class="section-head">
           <div><span class="kicker">Aktuelles</span><h2 class="section-title">News aus<br />dem Verein</h2></div>
           <a class="eyebrow-link" href="#/news">Alle News <span class="arr">→</span></a>
@@ -396,7 +398,7 @@
             <h2>${esc(d.name)}</h2>
             <p>${esc(d.teaser)}</p>
             <dl class="mini">
-              <div><dt>Training</dt><dd>${esc(d.times)}</dd></div>
+              <div><dt>Training</dt><dd>${esc(zeiten(d.times))}</dd></div>
               <div><dt>Ort</dt><dd>${esc(d.place || '')}</dd></div>
             </dl>
             <div class="row-cta"><a class="btn btn--ink" href="#/abteilung/${esc(d.slug)}">Zur Abteilung <span class="arr">→</span></a>
@@ -416,7 +418,7 @@
         <article class="prose">${para(d.body)}</article>
         <aside class="factbox">
           <h4>Training</h4>
-          <dl class="fact"><dt>Zeiten</dt><dd>${esc(d.times)}</dd></dl>
+          <dl class="fact"><dt>Zeiten</dt><dd>${esc(zeiten(d.times))}</dd></dl>
           <dl class="fact"><dt>Ort</dt><dd>${esc(d.place || '')}</dd></dl>
           <a class="btn" href="#/kontakt?dept=${encodeURIComponent(d.name)}" style="margin-top:18px">Probetraining anfragen <span class="arr">→</span></a>
         </aside>
@@ -436,7 +438,7 @@
         ${t.league ? `<span class="tag">${esc(t.league)}</span>` : ''}
         <dl class="mini">
           <div><dt>Trainer</dt><dd>${esc(t.coaches || 'wird ergänzt')}</dd></div>
-          <div><dt>Training</dt><dd>${esc(t.times || 'auf Anfrage')}</dd></div>
+          <div><dt>Training</dt><dd>${esc(zeiten(t.times))}</dd></div>
         </dl>
         <span class="dept__link">Kader & Spielplan <span class="arr">→</span></span>
       </div>
@@ -456,7 +458,7 @@
           <dl class="fact"><dt>Liga</dt><dd>${esc(t.league || 'Freizeitrunde')}</dd></dl>
           <dl class="fact"><dt>Altersklasse</dt><dd>${esc(t.ageClass || t.group || '')}</dd></dl>
           <dl class="fact"><dt>Trainer</dt><dd>${esc(t.coaches || 'wird ergänzt')}</dd></dl>
-          <dl class="fact"><dt>Training</dt><dd>${esc(t.times || 'auf Anfrage')}</dd></dl>
+          <dl class="fact"><dt>Training</dt><dd>${esc(zeiten(t.times))}</dd></dl>
           ${t.contactEmail ? `<dl class="fact"><dt>Kontakt</dt><dd><a href="mailto:${esc(t.contactEmail)}">${esc(t.contactEmail)}</a></dd></dl>` : ''}
           ${t.contactPhone ? `<dl class="fact"><dt>Telefon</dt><dd><a href="tel:${esc(String(t.contactPhone).replace(/\s/g, ''))}">${esc(t.contactPhone)}</a></dd></dl>` : ''}
           <a class="btn" href="#/kontakt?dept=${encodeURIComponent(t.dept)}" style="margin-top:18px">Probetraining anfragen <span class="arr">→</span></a>
@@ -599,7 +601,7 @@
     <section class="section"><div class="wrap form-grid">
       <form class="form form--antrag" id="antragForm" novalidate>
         <fieldset>
-          <legend>1. Sportart</legend>
+          <legend>Sportart</legend>
           <div class="f2">
             <label>Abteilung *<select name="dept" id="aDept" required><option value="">bitte wählen</option>${deptOpts}</select></label>
             <label id="aTeamWrap"${preD === 'Fußball' ? '' : ' hidden'}>Mannschaft
@@ -609,7 +611,7 @@
         </fieldset>
 
         <fieldset>
-          <legend>2. Angaben zur Person</legend>
+          <legend>Angaben zur Person</legend>
           <div class="f2">
             <label>Vorname *<input name="vorname" maxlength="120" autocomplete="given-name" required /></label>
             <label>Nachname *<input name="nachname" maxlength="120" autocomplete="family-name" required /></label>
@@ -630,7 +632,7 @@
         </fieldset>
 
         <fieldset id="aMinor" hidden>
-          <legend>3. Gesetzliche Vertretung (bei unter 18 Jahren)</legend>
+          <legend>Gesetzliche Vertretung (bei unter 18 Jahren)</legend>
           <p class="fs-hint">Bei Minderjährigen unterschreibt eine erziehungsberechtigte Person.</p>
           <div class="f2">
             <label>Name Erziehungsberechtigte(r) *<input name="ebName" maxlength="120" /></label>
@@ -640,7 +642,7 @@
         </fieldset>
 
         <fieldset>
-          <legend>4. Beitragszahlung (SEPA-Lastschriftmandat)</legend>
+          <legend>Beitragszahlung (SEPA-Lastschriftmandat)</legend>
           <p class="fs-hint">Wir buchen den Mitgliedsbeitrag bequem per Lastschrift ein. Das Mandat kannst du jederzeit widerrufen.</p>
           <div class="f2">
             <label>Kontoinhaber *<input name="ktoInhaber" maxlength="120" required /></label>
@@ -654,7 +656,7 @@
         </fieldset>
 
         <fieldset>
-          <legend>5. Erklärungen</legend>
+          <legend>Erklärungen</legend>
           <label class="check"><input type="checkbox" name="satzung" required /> <span>Ich erkenne die Satzung und die Ordnungen des Vereins an. *</span></label>
           <label class="check"><input type="checkbox" name="privacy" required /> <span>Ich habe die <a href="#/datenschutz">Datenschutzerklärung</a> gelesen und bin mit der Verarbeitung meiner Daten zur Mitgliederverwaltung einverstanden. *</span></label>
           <label class="check"><input type="checkbox" name="fotos" /> <span>Ich bin damit einverstanden, dass Fotos und Videos von Training, Spielen und Vereinsfeiern auf der Website und in den Sozialen Medien des Vereins veröffentlicht werden dürfen (freiwillig, jederzeit widerrufbar).</span></label>

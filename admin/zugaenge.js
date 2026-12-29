@@ -8,9 +8,9 @@ import { render } from './ansicht.js';
 export function zugaenge() {
   const admin = app.myProfile && app.myProfile.role === 'admin';
   const rows = app.profiles.map((p) => `<tr>
-    <td>${p.avatar_url ? `<img class="avatar-img" src="${esc(p.avatar_url)}" alt="" />` : `<span class="avatar">${esc((p.name || p.email || '?').charAt(0).toUpperCase())}</span>`}
-      <span class="t-title" style="display:inline">${esc(p.name || '(ohne Namen)')}</span>
-      <span class="t-sub">${esc(p.email || '')}${p.phone ? ' · ' + esc(p.phone) : ''}</span></td>
+    <td><div class="person">${p.avatar_url ? `<img class="avatar-img" src="${esc(p.avatar_url)}" alt="" />` : `<span class="avatar">${esc((p.name || p.email || '?').charAt(0).toUpperCase())}</span>`}
+      <div><span class="t-title">${esc(p.name || '(ohne Namen)')}</span>
+      <span class="t-sub">${esc(p.email || '')}${p.phone ? ' · ' + esc(p.phone) : ''}</span></div></div></td>
     <td>${esc(p.funktion || '—')}</td>
     <td><span class="pill">${esc(ROLE_LABEL[p.role] || p.role)}</span></td>
     <td>${p.approved ? '<span class="pill angenommen">freigeschaltet</span>' : '<span class="pill wartet">wartet auf Freigabe</span>'}</td>

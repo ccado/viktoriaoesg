@@ -40,7 +40,7 @@ export const COLLECTIONS = {
     cols: [
       { h: 'Mannschaft', r: (x) => `<span class="t-title">${esc(x.name)}</span><span class="t-sub">${esc(x.league || '')}</span>` },
       { h: 'Gruppe', r: (x) => `<span class="pill">${esc(x.group || x.dept)}</span>` },
-      { h: 'Trainer', r: (x) => esc(x.coaches || ',') }
+      { h: 'Trainer', r: (x) => esc(x.coaches || '—') }
     ],
     fields: [F.text('name', 'Name'), F.text('slug', 'URL-Slug', 'wird automatisch erzeugt'),
       F.sel('group', 'Gruppe', ['Senioren', 'Junioren']), F.sel('dept', 'Abteilung', ['Fußball', 'Boxen', 'Tischtennis', 'Gymnastik']),
@@ -56,8 +56,8 @@ export const COLLECTIONS = {
     key: 'depts', label: 'Abteilungen', unit: 'Abteilungen', add: 'Neue Abteilung',
     cols: [
       { h: 'Abteilung', r: (x) => `<span class="t-title">${esc(x.name)}</span><span class="t-sub">/abteilung/${esc(x.slug)}</span>` },
-      { h: 'Training', r: (x) => esc(x.times || ',') },
-      { h: 'Ort', r: (x) => esc(x.place || ',') }
+      { h: 'Training', r: (x) => esc(x.times || '—') },
+      { h: 'Ort', r: (x) => esc(x.place || '—') }
     ],
     fields: [F.text('name', 'Name'), F.text('slug', 'URL-Slug'), F.area('teaser', 'Kurzbeschreibung'), F.area('body', 'Text'), F.text('times', 'Trainingszeiten'), F.text('place', 'Trainingsort'), F.text('image', 'Bild-URL'), F.num('order', 'Sortierung')],
     blank: () => ({ id: S.uid('d'), name: '', slug: '', teaser: '', body: '', times: '', place: '', image: '', order: 99 }),
@@ -98,10 +98,10 @@ export const COLLECTIONS = {
   people: {
     key: 'people', label: 'Ansprechpartner', unit: 'Personen', add: 'Neuer Ansprechpartner',
     cols: [
-      { h: 'Person', r: (x) => `${x.photo ? `<img class="avatar-img" src="${esc(x.photo)}" alt="" />` : `<span class="avatar">${esc((x.name || '?').charAt(0))}</span>`}<span class="t-title" style="display:inline">${esc(x.name)}</span>` },
+      { h: 'Person', r: (x) => `<div class="person">${x.photo ? `<img class="avatar-img" src="${esc(x.photo)}" alt="" />` : `<span class="avatar">${esc((x.name || '?').charAt(0))}</span>`}<span class="t-title">${esc(x.name)}</span></div>` },
       { h: 'Funktion', r: (x) => esc(x.role) },
       { h: 'Bereich', r: (x) => `<span class="pill">${esc(x.area)}</span>` },
-      { h: 'E-Mail', r: (x) => x.email ? esc(x.email) : '<span class="t-sub">,</span>' },
+      { h: 'E-Mail', r: (x) => x.email ? esc(x.email) : '<span class="t-sub">—</span>' },
       { h: 'Öffentlich', r: (x) => x.publish === false ? '<span class="pill abgelehnt">nein</span>' : '<span class="pill angenommen">ja</span>' }
     ],
     fields: [F.text('name', 'Name'), F.text('role', 'Funktion'), F.sel('area', 'Bereich', ['Vorstand', 'Sport', 'Trainerteam', 'Abteilung Boxen', 'Abteilung Tischtennis', 'Abteilung Gymnastik']), F.text('email', 'E-Mail (optional)'), F.text('phone', 'Telefon (öffentlich)'), F.text('photo', 'Foto'), F.num('order', 'Sortierung'), F.bool('publish', 'Auf der Website anzeigen')],

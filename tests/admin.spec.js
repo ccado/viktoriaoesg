@@ -492,3 +492,12 @@ test('Datei des Admin-Bereichs fehlt: Hinweis statt leerer Seite', async ({ page
   await page.goto('admin.html');
   await expect(page.locator('body')).toContainText('neu laden');
 });
+test('Handy: Menü klappt auf und zu, Knöpfe in Listen sind ohne seitliches Schieben erreichbar', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await start(page, { angemeldet: true, db: { submissions: [antrag()] } });
+  await page.goto('admin.html');
+  await expect(page.locator('#nav')).toBeHidden();
+  await page.click('#menue'); await page.click('#nav [data-v=anfragen]');
+  await expect(page.locator('#nav')).toBeHidden();
+  for (const b of await page.locator('td.actions button').all()) { const k = await b.boundingBox(); expect(k.x + k.width).toBeLessThanOrEqual(375); }
+});
